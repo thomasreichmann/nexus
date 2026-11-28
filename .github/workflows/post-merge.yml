@@ -102,7 +102,7 @@ jobs:
               env:
                   DEV_RESULT: ${{ needs.migrate.result }}
               run: |
-                  echo "::error::dev migration $DEV_RESULT; prod migration not attempted"
+                  echo "::error::dev migration $DEV_RESULT; prod migration not attempted (cancelled right after a newer merge: that merge's run applies it)"
                   exit 1
 
             - name: Checkout
@@ -133,14 +133,38 @@ jobs:
     # (its first step).
     # Same raw-curl Discord rail as post-merge-e2e.yml; an unset secret
     # degrades to a no-op.
+    #
+    # Not every red migrate-prod is a failed migration. Merges seconds apart
+    # queue behind one another, GitHub keeps one queued job per concurrency
+    # group, and the dev migration a newer merge replaces ends `cancelled`.
+    # migrate-prod then fails by design, so that commit's deployment never
+    # promotes, but nothing broke: the newer merge's run applies the same
+    # migrations and alerts for itself. That case stays quiet. A dev migration
+    # cancelled while its commit is still main's head (a timeout, a person)
+    # still alerts.
     notify-migration-failure:
         name: Notify Discord of a failed migration
         needs: [migrate, migrate-prod]
         if: failure()
         runs-on: ubuntu-latest
         timeout-minutes: 5
+        permissions:
+            contents: read
         steps:
+            - name: Check whether a newer merge replaced this one
+              id: replaced
+              if: needs.migrate.result == 'cancelled'
+              env:
+                  GH_TOKEN: ${{ github.token }}
+              run: |
+                  head=$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)
+                  if [ "$head" != "$GITHUB_SHA" ]; then
+                      echo "main is at $head: a newer merge replaced this run's dev migration. Not alerting."
+                      echo "replaced=true" >> "$GITHUB_OUTPUT"
+                  fi
+
             - name: Notify Discord
+              if: steps.replaced.outputs.replaced != 'true'
               env:
                   DISCORD_ALERT_WEBHOOK_URL: ${{ secrets.DISCORD_ALERT_WEBHOOK_URL }}
                   MESSAGE: >-
