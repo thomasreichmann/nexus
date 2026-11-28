@@ -113,9 +113,26 @@ the middle one's queued `migrate-prod` (see the concurrency comment in
 `post-merge.yml`), and if the newest commit was skipped by turbo-ignore, the
 middle deployment waits on a check that will never pass.
 
-The gate lives in the Vercel dashboard, where neither the repo nor Terraform
-can see it: nexus-web → Settings → Build and Deployment → Deployment Checks,
+The gate is a Vercel Deployment Check, which neither the repo nor Terraform
+can see: nexus-web → Settings → Build and Deployment → Deployment Checks,
 with the GitHub check `Apply DB migrations (prod)` required. Automatic
 production aliasing must stay on for the check to promote anything. Vercel
-matches the job name, so renaming the job in `post-merge.yml` silently drops
+matches the job name, so renaming the job in `post-merge.yml` silently breaks
 the gate: change both together.
+
+A check that matches nothing doesn't fail open, it blocks: every `main` build
+sits `STAGED` and prod quietly stays on an old deployment. That was the state
+from 2026-11-24 to 2026-11-28, while the check still named a commit status
+that #568 had stopped posting. To see what Vercel is waiting on:
+
+```bash
+# The configured check, and the GitHub name it matches (source.externalCheckName)
+vercel api /v2/projects/nexus-web/checks
+# One deployment's run of it: running, or completed with a conclusion
+vercel api /v2/deployments/<dpl_id>/check-runs
+# The deployment: its id, and readySubstate STAGED or PROMOTED
+vercel api /v13/deployments/<deployment-url>
+```
+
+A check's source can't be edited. To point it at another name, `POST` the
+replacement to the first endpoint, then `DELETE` the old one.
