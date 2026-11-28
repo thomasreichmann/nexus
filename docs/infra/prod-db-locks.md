@@ -38,7 +38,8 @@ Post-merge then posts **Post-merge migration failed** to Discord. Act quickly:
 - Prod web keeps serving the previous deployment: the new one is built but
   waits for the `Apply DB migrations (prod)` Deployment Check (#556),
   as does any later `main` deploy whose run hits the same lock. Free the
-  lock, re-run, then promote the staged deployment by hand (step 3 below).
+  lock and re-run: the staged deployment promotes once the job passes
+  (step 3 below).
 - A lock held for minutes usually belongs to a session nobody is waiting on
   anymore.
 
@@ -118,12 +119,13 @@ Run the holder query again: no rows means the lock is free.
    prod migration, so it goes out on this re-run as well.
 2. Check the column, index or table landed:
    `prod_sql "select column_name from information_schema.columns where table_name = 'files'"`.
-3. Promote the waiting web deployment yourself. Vercel doesn't promote a
-   `STAGED` deployment when its check passes on a re-run (tested 2026-11-24,
-   #556), so it stays off the domain until you do:
-   `vercel promote <deployment-url>`. Find it with
-   `vercel ls nexus-web --environment production`: the newest one, a build
-   that is Ready but not serving the domain. Then check
+3. Confirm the waiting web deployment went live. Vercel promotes a `STAGED`
+   deployment on its own once its check passes on the re-run (tested
+   2026-11-28 on #572: live about a minute after the job passed). Find it
+   with `vercel ls nexus-web --environment production` (the newest one) and
+   read `readySubstate` from `vercel api /v13/deployments/<deployment-url>`.
+   If it is still `STAGED` a few minutes after the job passed, promote it
+   yourself: `vercel promote <deployment-url>`. Then check
    `https://nexus.thomasar.dev/api/health`.
 
 ## Related

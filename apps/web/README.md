@@ -101,10 +101,11 @@ A `main` build is built but kept off the production domains until the
 migration didn't succeed, because a skipped check counts as passing.
 
 If the migration fails, prod stays on the previous deployment and the new one
-sits `STAGED`. Re-run the failed job, then promote the staged deployment
-yourself (`vercel promote <url>`, or Promote on its deployment page): Vercel
-doesn't re-evaluate a staged deployment when the check passes on a re-run
-(tested 2026-11-24). Steps in the
+sits `STAGED`. Re-run the failed job: when it passes, Vercel promotes the
+staged deployment on its own (tested 2026-11-28 on #572, live about a minute
+after the re-run's job passed). If it is still `STAGED` a few minutes later,
+promote it yourself (`vercel promote <url>`, or Promote on its deployment
+page). Steps in the
 [prod DB locks runbook](../../docs/infra/prod-db-locks.md). The next `main`
 merge whose migration succeeds goes live on its own as usual. For a hotfix
 that can't wait, **Force Promote** on the deployment page bypasses the check.
