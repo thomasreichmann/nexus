@@ -46,6 +46,14 @@ If a scratch script is unavoidable: run it from inside a workspace package,
 import `@playwright/test` (not `playwright`), wrap in `main().catch(...)` (no
 top-level await), arrows only in `page.evaluate`, target `$PORT` not `:3000`.
 
+## "Tested" Claims
+
+Write "tested" only for behaviour you watched happen, and cite what you
+observed in the same sentence or parenthetical: `(tested YYYY-MM-DD on #572)`
+or a run URL. Behaviour nobody observed is "inferred". `pnpm check` fails on a
+dated "tested" claim in any tracked file that cites no `#<number>` or URL
+(#575).
+
 ## Required Reading
 
 - **Before writing code:** `docs/ai/conventions.md` — naming, structure, style
@@ -60,3 +68,4 @@ top-level await), arrows only in `page.evaluate`, target `$PORT` not `:3000`.
 - Conventional commit messages: `feat: add login form (#42)`
 - All non-trivial work should have a GitHub Issue before starting
 - PRs reference issues: `Closes #42` or `No-Issue: <reason>` for trivial changes
+- A PR behind `main` can't merge: `gh pr update-branch <n>`, wait for checks, then merge, one PR at a time (`docs/ai/github-workflow.md` § "Merging PRs")

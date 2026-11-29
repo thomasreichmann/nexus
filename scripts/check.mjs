@@ -5,32 +5,49 @@
  * `pnpm check` stays scannable in terminals and LLM context windows.
  * On failure, noise is stripped to surface only actionable error output.
  * A repo-wide `prettier --check` runs alongside turbo — formatting drift
- * fails the gate here instead of surfacing later in review.
+ * fails the gate here instead of surfacing later in review. So do the
+ * tested-claims scan (scripts/tested-claims.mjs, #575) and the root
+ * scripts' own `node --test` suite, which no turbo task reaches.
  * Pass --verbose for the full prettier + turbo output.
  */
 import { spawn } from 'node:child_process';
+import { formatUncitedClaims, scanRepo } from './tested-claims.mjs';
 
 const args = process.argv.slice(2);
 const verbose = args.includes('--verbose');
 const turboExtra = args.filter((a) => a !== '--verbose');
 const turboArgs = ['run', 'lint', 'build', 'test', ...turboExtra];
 const prettierArgs = ['--check', '.'];
+const scriptTestArgs = ['--test', 'scripts/**/*.test.mjs'];
 
 if (verbose) {
-    // Sequential so the two inherited stdio streams don't interleave.
+    // Sequential so the inherited stdio streams don't interleave.
     const prettier = await run('prettier', prettierArgs);
     const turbo = await run('turbo', turboArgs);
-    process.exit(prettier.code !== 0 || turbo.code !== 0 ? 1 : 0);
+    const scriptTests = await run('node', scriptTestArgs);
+    const claims = scanClaims();
+    if (claims.length > 0) process.stdout.write(formatUncitedClaims(claims));
+    const failed =
+        prettier.code !== 0 ||
+        turbo.code !== 0 ||
+        scriptTests.code !== 0 ||
+        claims.length > 0;
+    process.exit(failed ? 1 : 0);
 } else {
     turboArgs.push('--output-logs=errors-only');
 
     const isTTY = process.stdout.isTTY ?? false;
     const turboEnv = isTTY ? { ...process.env, FORCE_COLOR: '1' } : process.env;
 
-    const [prettier, turbo] = await Promise.all([
+    const pending = Promise.all([
         run('prettier', prettierArgs, { capture: true }),
         run('turbo', turboArgs, { capture: true, env: turboEnv }),
+        run('node', ['--test-reporter=dot', ...scriptTestArgs], {
+            capture: true,
+        }),
     ]);
+    const claims = scanClaims();
+    const [prettier, turbo, scriptTests] = await pending;
 
     const plain = stripAnsi(turbo.output);
 
@@ -49,7 +66,12 @@ if (verbose) {
 
     const c = color(isTTY);
 
-    if (prettier.code === 0 && turbo.code === 0) {
+    if (
+        prettier.code === 0 &&
+        turbo.code === 0 &&
+        scriptTests.code === 0 &&
+        claims.length === 0
+    ) {
         const parts = [c.green('✓'), c.bold('All checks passed')];
         parts.push(c.dim(`${passed}/${total} tasks`));
         if (cachedN !== '0') parts.push(c.dim(`${cachedN} cached`));
@@ -61,6 +83,11 @@ if (verbose) {
     if (turbo.code !== 0) process.stdout.write(filterFailureOutput(plain));
     if (prettier.code !== 0)
         process.stdout.write(formatPrettierFailure(prettier.output));
+    if (scriptTests.code !== 0)
+        process.stdout.write(
+            `script tests FAILED — node ${scriptTestArgs.join(' ')}:\n${stripAnsi(scriptTests.output)}\n`
+        );
+    if (claims.length > 0) process.stdout.write(formatUncitedClaims(claims));
 
     const parts = [c.red('✗'), c.bold('Checks failed')];
     if (passed !== '?' && total !== '?')
@@ -94,6 +121,14 @@ function run(cmd, cmdArgs, { capture = false, env = process.env } = {}) {
             })
         );
     });
+}
+
+function scanClaims() {
+    try {
+        return scanRepo();
+    } catch (err) {
+        bail('the tested-claims scan', err);
+    }
 }
 
 function stripAnsi(str) {

@@ -1,7 +1,7 @@
 ---
 title: GitHub Workflow for AI Agents
 created: 2026-01-18
-updated: 2026-03-07
+updated: 2026-11-29
 status: active
 tags:
     - ai
@@ -116,6 +116,19 @@ gh issue edit 42 --add-label "ready"
 gh issue edit 42 --remove-label "blocked"
 gh issue close 42 --comment "Completed in PR #45"
 ```
+
+## Merging PRs
+
+`main` is guarded by one ruleset, `main: PR + green checks`: a PR is required, no force-pushes, and the required checks (`Checks`, `Check issue reference`, `Check destructive migrations`, `Integration tests`) must be green **on a branch that is up to date with `main`**. A PR behind `main` shows `mergeStateStatus: BEHIND` and can't merge until it is updated and rechecked:
+
+```bash
+gh pr view 42 --json mergeStateStatus   # BEHIND: update it first
+gh pr update-branch 42                  # merges main into the PR branch
+gh pr checks 42 --watch                 # wait for the new run
+gh pr merge 42 --squash
+```
+
+**Merging several PRs in a row:** each merge puts the rest behind, so update, wait for checks, merge, then the next one. That costs one extra CI run (and up to one Vercel preview build) per PR, and it spaces the merges by a CI run, so post-merge runs don't pile up in one concurrency group (#576). Admin bypass (`gh pr merge --admin`) still skips the rule, and with it the spacing.
 
 ## Referencing Issues
 
