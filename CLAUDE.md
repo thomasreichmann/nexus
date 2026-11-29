@@ -68,4 +68,4 @@ dated "tested" claim in any tracked file that cites no `#<number>` or URL
 - Conventional commit messages: `feat: add login form (#42)`
 - All non-trivial work should have a GitHub Issue before starting
 - PRs reference issues: `Closes #42` or `No-Issue: <reason>` for trivial changes
-- A PR behind `main` can't merge: `gh pr update-branch <n>`, wait for checks, then merge, one PR at a time (`docs/ai/github-workflow.md` § "Merging PRs")
+- Merge with `pnpm merge-train <pr> [<pr>…]`: a PR behind `main` can't merge, so it updates each branch, waits for checks and merges, one PR at a time (`docs/ai/github-workflow.md` § "Merging PRs")

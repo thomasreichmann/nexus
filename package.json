@@ -15,6 +15,7 @@
         "test:coverage": "turbo test:coverage && node scripts/coverage-summary.mjs",
         "coverage:open": "node scripts/coverage-summary.mjs --open",
         "pr:size": "node scripts/pr-size.mjs",
+        "merge-train": "node scripts/merge-train.mjs",
         "test:e2e": "turbo test:e2e",
         "test:integration": "turbo test:integration",
         "test:integration:fresh": "node scripts/test-integration-fresh.mjs",
