@@ -25,6 +25,7 @@
         "check:s3-event-health": "tsx --env-file=.env.local scripts/check-s3-event-health.ts",
         "check:stripe-config": "tsx --env-file=.env.local scripts/check-stripe-config.ts",
         "check:vercel-env-parity": "tsx --env-file=.env.local scripts/check-vercel-env-parity.ts",
+        "check:vercel-deployment-check": "tsx --env-file=.env.local scripts/check-vercel-deployment-check.ts",
         "reap:stale-uploads": "tsx --env-file=.env.local scripts/reap-stale-uploads.ts"
     },
     "dependencies": {
