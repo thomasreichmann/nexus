@@ -13,23 +13,34 @@
  * An intentional rollback also reads as drift until production is rolled
  * forward: prod is behind main then too.
  *
+ * It runs every 15 minutes, and one cause can last days (a rollback, an
+ * expired token), so a failure doesn't fail every run (#584). The first
+ * failing run of an incident exits 1, which is what makes uptime.yml post to
+ * Discord. Later ones exit 0 with a warning until 24 hours have passed, then
+ * one run fails again as a reminder. A healthy run forgets the incident. The
+ * record of what alerted when is the file ALERT_STATE_FILE names, carried
+ * between runs by the workflow; with the variable unset, every failing run
+ * exits 1.
+ *
  * Plain JavaScript with no imports outside node: so the scheduled Uptime
  * workflow runs it with the runner's own node after a one-file checkout,
  * without pnpm install (see the comment on its Notify Discord step for why).
  * Read-only against Vercel: three GETs.
  *
- * Requires VERCEL_TOKEN (the one env-parity.yml uses). The project and team
- * ids are nexus-web's, the values check-vercel-env-parity.ts defaults to.
+ * Requires VERCEL_TOKEN (the one env-parity.yml uses); without it the check
+ * aborts, which alerts like any other failure. The project and team ids are
+ * nexus-web's, the values check-vercel-env-parity.ts defaults to.
  *
  * Usage:
  *   VERCEL_TOKEN=... node apps/web/scripts/check-prod-promotion.mjs
  */
 
-import { appendFileSync } from 'node:fs';
+import { appendFileSync, readFileSync, writeFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 
 const PRODUCTION_DOMAIN = 'nexus.thomasar.dev';
 const PROMOTION_GRACE_MS = 60 * 60 * 1000;
+const REMINDER_INTERVAL_MS = 24 * 60 * 60 * 1000;
 
 const PROJECT_ID = 'prj_RuKjFko6iKwbyyIy55HYL5S5AabG';
 const TEAM_ID = 'team_piLBQY2ugwaz6UvqaNNCJebb';
@@ -78,6 +89,49 @@ export function assessPromotion({ newest, live, now }) {
     };
 }
 
+/**
+ * When each incident last alerted, in epoch ms, keyed by incident.
+ *
+ * @typedef {Record<string, number>} AlertLog
+ */
+
+/**
+ * Whether a failing run alerts or stays quiet (#584): an incident alerts
+ * when it starts, then once every 24 hours for as long as it lasts.
+ *
+ * @param {{ alerted: AlertLog, incident: string, now: number }} input
+ * @returns {{ shouldAlert: true } | { shouldAlert: false, lastAlertedAt: number }}
+ */
+export function decideAlert({ alerted, incident, now }) {
+    const lastAlertedAt = alerted[incident];
+    // Anything but a time counts as never alerted.
+    if (
+        typeof lastAlertedAt === 'number' &&
+        now - lastAlertedAt < REMINDER_INTERVAL_MS
+    ) {
+        return { shouldAlert: false, lastAlertedAt };
+    }
+    return { shouldAlert: true };
+}
+
+/**
+ * The alert log a previous run saved. Missing or unreadable reads as empty:
+ * that costs one repeated alert, where trusting a broken log could silence
+ * a real one.
+ *
+ * @param {string} json
+ * @returns {AlertLog}
+ */
+export function parseAlertLog(json) {
+    try {
+        const log = JSON.parse(json);
+        if (log && typeof log === 'object') return log;
+    } catch {
+        // Not JSON.
+    }
+    return {};
+}
+
 /** @param {ProdDeployment} deployment */
 function describe(deployment) {
     return `${deployment.sha} (${deployment.id}, ${deployment.substate})`;
@@ -112,7 +166,7 @@ async function vercelGet(path) {
     const token = process.env.VERCEL_TOKEN;
     if (!token) {
         throw new Error(
-            'VERCEL_TOKEN is not set — create a team-scoped token (with an expiry) at vercel.com/account/tokens'
+            'VERCEL_TOKEN is not set — in CI it is a repo secret (docs/guides/environment-setup.md); locally, create a team-scoped token (with an expiry) at vercel.com/account/tokens'
         );
     }
     const separator = path.includes('?') ? '&' : '?';
@@ -221,35 +275,115 @@ function writeGithubFile(variable, line) {
     if (path) appendFileSync(path, `${line}\n`);
 }
 
-async function main() {
-    const [newest, live] = await Promise.all([
-        fetchNewestReadyProduction(),
-        fetchLiveProduction(),
-    ]);
-    const { status, summary } = assessPromotion({
-        newest,
-        live,
-        now: Date.now(),
-    });
-    console.log(summary);
-    if (status !== 'behind') return;
+/**
+ * @typedef {object} Failure
+ * @property {string} incident the same for as long as the same thing is wrong
+ * @property {string} title
+ * @property {string} summary one line, fit for the Discord alert
+ * @property {string} recovery
+ */
 
+/** @returns {Promise<Failure | null>} null while production is healthy */
+async function findFailure() {
+    let newest, live;
+    try {
+        [newest, live] = await Promise.all([
+            fetchNewestReadyProduction(),
+            fetchLiveProduction(),
+        ]);
+    } catch (err) {
+        // No token, an expired one, or Vercel still failing after the
+        // retries: one incident whatever the message, so a changing error
+        // body doesn't read as a new one.
+        console.error('Prod promotion check aborted:', err);
+        const message = err instanceof Error ? err.message : String(err);
+        return {
+            incident: 'aborted',
+            title: 'Prod promotion check aborted',
+            summary: `check aborted: ${message.split('\n')[0]}`,
+            recovery:
+                'The check could not compare the builds, so a stuck promotion would go unseen. A missing or expired `VERCEL_TOKEN` secret is the usual cause (docs/guides/environment-setup.md).',
+        };
+    }
+    const assessment = assessPromotion({ newest, live, now: Date.now() });
+    console.log(assessment.summary);
+    if (assessment.status !== 'behind') return null;
+    return {
+        incident: `behind:${newest.id}`,
+        title: 'Production is behind main',
+        summary: assessment.summary,
+        recovery:
+            'Recovery: re-run the stuck commit\'s `Apply DB migrations (prod)` job, or promote the build (apps/web/README.md → "Production waits for the prod migration").',
+    };
+}
+
+/**
+ * @param {string | undefined} path
+ * @returns {AlertLog}
+ */
+function readAlertLog(path) {
+    if (!path) return {};
+    try {
+        return parseAlertLog(readFileSync(path, 'utf8'));
+    } catch {
+        // No file: the first run, or the cache entry is gone.
+        return {};
+    }
+}
+
+/**
+ * @param {string | undefined} path
+ * @param {AlertLog} log
+ */
+function writeAlertLog(path, log) {
+    if (!path) return;
+    writeFileSync(path, `${JSON.stringify(log)}\n`);
+    // Tells uptime.yml there is something new to carry to the next run.
+    writeGithubFile('GITHUB_OUTPUT', 'state_changed=true');
+}
+
+async function main() {
+    const failure = await findFailure();
+    const logPath = process.env.ALERT_STATE_FILE;
+    const alerted = readAlertLog(logPath);
+
+    if (!failure) {
+        // Forget every incident, so the next one alerts at once.
+        if (Object.keys(alerted).length > 0) writeAlertLog(logPath, {});
+        return;
+    }
+
+    const now = Date.now();
+    const decision = decideAlert({ alerted, incident: failure.incident, now });
+    if (!decision.shouldAlert) {
+        const lastAlert = new Date(decision.lastAlertedAt).toISOString();
+        const reminder = new Date(
+            decision.lastAlertedAt + REMINDER_INTERVAL_MS
+        ).toISOString();
+        console.log(
+            `::warning title=${failure.title} (already alerted)::${failure.summary}. Alerted at ${lastAlert}; quiet until the reminder due at ${reminder}.`
+        );
+        return;
+    }
+
+    writeAlertLog(logPath, { ...alerted, [failure.incident]: now });
     // Outputs consumed by uptime.yml's Notify Discord step and run page.
-    writeGithubFile('GITHUB_OUTPUT', `reason=${summary}`);
+    writeGithubFile('GITHUB_OUTPUT', `reason=${failure.summary}`);
     writeGithubFile(
         'GITHUB_STEP_SUMMARY',
-        `### ❌ prod: production is behind main\n\n${summary}\n\nRecovery: re-run the stuck commit's \`Apply DB migrations (prod)\` job, or promote the build (apps/web/README.md → "Production waits for the prod migration").`
+        `### ❌ prod: ${failure.title}\n\n${failure.summary}\n\n${failure.recovery}`
     );
-    console.log(`::error title=Production is behind main::${summary}`);
+    console.log(`::error title=${failure.title}::${failure.summary}`);
     process.exitCode = 1;
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
     main().catch((err) => {
-        console.error('Prod promotion check aborted:', err);
+        // Outside the throttle on purpose: a bug here must stay loud.
+        console.error('Prod promotion check crashed:', err);
         writeGithubFile(
             'GITHUB_OUTPUT',
-            `reason=check aborted: ${String(err?.message ?? err).split('\n')[0]}`
+            `reason=check crashed: ${String(err?.message ?? err).split('\n')[0]}`
         );
         process.exitCode = 1;
     });

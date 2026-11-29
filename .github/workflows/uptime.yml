@@ -196,8 +196,12 @@ jobs:
 
     # Production serving an older build than the newest ready one (#574): a
     # STAGED build whose promotion never came (#556 gate) is invisible to the
-    # ping above, since the old build answers /api/health fine. Same rail and
-    # repeat behaviour as the pings: one Discord message per failed run.
+    # ping above, since the old build answers /api/health fine. Same Discord
+    # rail as the pings, but not their repeat behaviour (#584): one cause can
+    # last days (an intentional rollback, an expired token), so the job is
+    # red, and posts, once when an incident starts and once every 24 hours
+    # while it lasts. The failing runs in between are green with a warning.
+    # The script decides; this job only carries its alert log between runs.
     #
     # Same no-toolchain rule as the Discord step above: a one-file sparse
     # checkout and the runner's preinstalled node, no pnpm install, so this
@@ -207,28 +211,41 @@ jobs:
         name: Prod serves the newest build
         runs-on: ubuntu-latest
         steps:
-            - name: Verify Vercel token is configured
-              id: token
-              env:
-                  VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
-              run: |
-                  if [ -z "$VERCEL_TOKEN" ]; then
-                      echo "::error::secret VERCEL_TOKEN is not configured (see docs/guides/environment-setup.md)"
-                      echo "reason=secret VERCEL_TOKEN is not configured" >> "$GITHUB_OUTPUT"
-                      exit 1
-                  fi
-
             - name: Checkout the check script
               uses: actions/checkout@v4
               with:
                   sparse-checkout: apps/web/scripts/check-prod-promotion.mjs
                   sparse-checkout-cone-mode: false
 
+            # When each incident last alerted. The Actions cache is the only
+            # run-to-run storage that needs no token and no service. A cache
+            # entry can't be overwritten, so each save gets a key of its own
+            # and the restore takes the newest one by prefix. No entry (the
+            # first run, or evicted) reads as "never alerted".
+            - name: Restore the alert log
+              uses: actions/cache/restore@v4
+              with:
+                  path: prod-promotion-alerts.json
+                  key: prod-promotion-alerts-${{ github.run_id }}-${{ github.run_attempt }}
+                  restore-keys: prod-promotion-alerts-
+
+            # A missing VERCEL_TOKEN is the script's to report, so that it is
+            # throttled like every other failure.
             - name: Compare newest ready build with the live one
               id: check
               env:
                   VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+                  ALERT_STATE_FILE: prod-promotion-alerts.json
               run: node apps/web/scripts/check-prod-promotion.mjs
+
+            # always(): the run that alerts is the red one, and it is the one
+            # the next run has to know about.
+            - name: Save the alert log
+              if: always() && steps.check.outputs.state_changed == 'true'
+              uses: actions/cache/save@v4
+              with:
+                  path: prod-promotion-alerts.json
+                  key: prod-promotion-alerts-${{ github.run_id }}-${{ github.run_attempt }}
 
             - name: Notify Discord
               if: failure()
@@ -236,8 +253,9 @@ jobs:
                   DISCORD_ALERT_WEBHOOK_URL: ${{ secrets.DISCORD_ALERT_WEBHOOK_URL }}
                   MESSAGE: >-
                       🔴 **Prod promotion check failed**:
-                      ${{ steps.token.outputs.reason || steps.check.outputs.reason || 'see run' }} —
+                      ${{ steps.check.outputs.reason || 'see run' }} —
                       <${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}>
+                      (next reminder in 24 h if it is still failing)
               run: |
                   if [ -z "$DISCORD_ALERT_WEBHOOK_URL" ]; then
                       echo "DISCORD_ALERT_WEBHOOK_URL not configured — skipping Discord notification."
