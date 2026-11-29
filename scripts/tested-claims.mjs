@@ -11,6 +11,7 @@
  */
 import { readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { repoFiles } from './coverage/files.mjs';
 import { root } from './coverage/shared.mjs';
 
@@ -128,4 +129,16 @@ export function formatUncitedClaims(found) {
         '',
         '',
     ].join('\n');
+}
+
+// `node scripts/tested-claims.mjs`: the scan on its own, for CI's `Checks`
+// job, which runs turbo tasks directly instead of `pnpm check`.
+if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
+    const found = scanRepo();
+    if (found.length > 0) {
+        process.stdout.write(formatUncitedClaims(found));
+        process.exitCode = 1;
+    } else {
+        console.log('tested-claims: every dated "tested" claim cites evidence');
+    }
 }
