@@ -54,11 +54,12 @@ S3 is not checked here (kept DB-only for speed and fewer false 503s); tier drift
 
 The `promotion` job in the same workflow (#574) catches production stuck on an older build, which the health ping can't see because the old build answers `/api/health` fine. A `main` build is created `STAGED` and promoted once its `Apply DB migrations (prod)` check passes (`apps/web/README.md` → Deployment); if that never happens, the domain keeps serving the previous build. That went unnoticed from 2026-11-24 to 2026-11-28.
 
-`apps/web/scripts/check-prod-promotion.mjs` asks Vercel for the newest `READY` production deployment of `nexus-web` and for the deployment aliased to `nexus.thomasar.dev`, and fails when they differ and the newest has been ready for over 60 minutes. Older builds left `STAGED` behind a newer live one don't count. An intentional rollback also fails it until production is rolled forward.
+`apps/web/scripts/check-prod-promotion.mjs` asks Vercel for the newest `READY` production deployment of `nexus-web` and for the deployment aliased to `nexus.thomasar.dev`, and fails when they differ and the newest has been ready for over 60 minutes. Older builds left `STAGED` behind a newer live one don't count. An intentional rollback also counts as behind until production is rolled forward.
 
-- Needs the `VERCEL_TOKEN` secret that `env-parity.yml` uses; unset fails the job with the same error as there. Read-only: three `GET`s.
+- Needs the `VERCEL_TOKEN` secret that `env-parity.yml` uses. Unset, expired, or Vercel still erroring after three attempts all count as one failure, "check aborted". Read-only: three `GET`s.
 - No pnpm install: a one-file sparse checkout run with the runner's own `node`, for the same reason the Discord step is raw `curl`.
-- Alerts and repeats exactly like the pings: one Discord message per failed run.
+- Alerts on the pings' Discord rail, but throttled (#584), because one cause can last days: the job goes red and posts once when a failure starts, then once every 24 hours while it lasts. The failing runs in between are green and carry a warning annotation that names the last alert. A healthy run forgets the failure, so the next one alerts at once. "Behind" for a given newest build and "check aborted" are throttled separately.
+- The record of what alerted when is a small JSON file the job carries between runs in the Actions cache (keys `prod-promotion-alerts-<run id>-<attempt>`, newest wins). No entry, or an unreadable one, means alert. To make the next failing run alert again, delete those cache entries (`gh cache list --key prod-promotion-alerts-`, `gh cache delete <id>`).
 - Recovery: re-run the stuck commit's failed `post-merge.yml` run (`gh run rerun <run-id> --failed`); the staged build promotes once the check passes.
 - Run it locally: `VERCEL_TOKEN=... node apps/web/scripts/check-prod-promotion.mjs`.
 
@@ -73,7 +74,7 @@ Everything lives in `.github/workflows/uptime.yml`:
 - **Email**: GitHub notifies the workflow author when a scheduled run fails, per their GitHub notification settings — no config in-repo.
 - **Manual run**: `workflow_dispatch` (Actions tab → Uptime → Run workflow), or `gh workflow run uptime.yml`.
 
-During an outage the workflow alerts once per run per environment (no dedup/cooldown); at the current cadence that's up to ~4 Discord messages an hour per environment until resolved or the schedule is paused (Actions tab → Uptime → ⋯ → Disable workflow).
+During an outage the ping jobs alert once per run per environment (no dedup/cooldown); at the current cadence that's up to ~4 Discord messages an hour per environment until resolved or the schedule is paused (Actions tab → Uptime → ⋯ → Disable workflow). The `promotion` job is throttled instead, see above.
 
 ## Related
 
