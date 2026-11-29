@@ -1,7 +1,7 @@
 ---
 title: Uptime Monitoring
 created: 2026-08-12
-updated: 2026-08-12
+updated: 2026-11-29
 status: active
 tags:
     - infra
@@ -49,6 +49,18 @@ The workflow's Discord step is raw `curl`, not the shared `lib/alerts` module th
 Response bodies are deliberately generic (`ok`/`down` per check, nothing else): the route is public, so no driver errors, hostnames, or timing details. A 503 is expected control flow — it logs via `logger` but does not report to Sentry or `lib/alerts`; during a real outage the app can't deliver either, which is the whole reason the pinger is external to the app.
 
 S3 is not checked here (kept DB-only for speed and fewer false 503s); tier drift and event-pipeline health have their own nightly workflow.
+
+## Production serving the newest build
+
+The `promotion` job in the same workflow (#574) catches production stuck on an older build, which the health ping can't see because the old build answers `/api/health` fine. A `main` build is created `STAGED` and promoted once its `Apply DB migrations (prod)` check passes (`apps/web/README.md` → Deployment); if that never happens, the domain keeps serving the previous build. That went unnoticed from 2026-11-24 to 2026-11-28.
+
+`apps/web/scripts/check-prod-promotion.mjs` asks Vercel for the newest `READY` production deployment of `nexus-web` and for the deployment aliased to `nexus.thomasar.dev`, and fails when they differ and the newest has been ready for over 60 minutes. Older builds left `STAGED` behind a newer live one don't count. An intentional rollback also fails it until production is rolled forward.
+
+- Needs the `VERCEL_TOKEN` secret that `env-parity.yml` uses; unset fails the job with the same error as there. Read-only: three `GET`s.
+- No pnpm install: a one-file sparse checkout run with the runner's own `node`, for the same reason the Discord step is raw `curl`.
+- Alerts and repeats exactly like the pings: one Discord message per failed run.
+- Recovery: re-run the stuck commit's failed `post-merge.yml` run (`gh run rerun <run-id> --failed`); the staged build promotes once the check passes.
+- Run it locally: `VERCEL_TOKEN=... node apps/web/scripts/check-prod-promotion.mjs`.
 
 ## Changing the monitor
 
