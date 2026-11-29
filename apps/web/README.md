@@ -119,7 +119,9 @@ can see: nexus-web → Settings → Build and Deployment → Deployment Checks,
 with the GitHub check `Apply DB migrations (prod)` required. Automatic
 production aliasing must stay on for the check to promote anything. Vercel
 matches the job name, so renaming the job in `post-merge.yml` silently breaks
-the gate: change both together.
+the gate: change both together. The nightly `env-parity.yml` job
+`vercel-deployment-check` (`pnpm -F web check:vercel-deployment-check`) fails
+and alerts when no Deployment Check matches the job's current name (#577).
 
 A check that matches nothing doesn't fail open, it blocks: every `main` build
 sits `STAGED` and prod quietly stays on an old deployment. That was the state

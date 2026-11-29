@@ -1,10 +1,11 @@
 name: Environment Parity
 
 # Nightly drift checks for config layers with no shared source of truth
-# (#293): Stripe products/prices/webhook wiring, and Vercel env-var key
-# parity across tiers. A failed run is the alert; alerts.send (Discord) is
-# the faster secondary channel. The prod DB health leg lives in
-# s3-event-health.yml (dev/prod matrix).
+# (#293): Stripe products/prices/webhook wiring, Vercel env-var key parity
+# across tiers, and the Vercel Deployment Check that gates prod promotion on
+# post-merge.yml's migrate-prod job name (#577). A failed run is the alert;
+# alerts.send (Discord) is the faster secondary channel. The prod DB health
+# leg lives in s3-event-health.yml (dev/prod matrix).
 
 on:
     schedule:
@@ -109,3 +110,44 @@ jobs:
 
             - name: Check Vercel env-key parity
               run: pnpm -F web check:vercel-env-parity
+
+    vercel-deployment-check:
+        name: Vercel Deployment Check matches migrate-prod
+        runs-on: ubuntu-latest
+        # Same shape as vercel-env-parity: only the Vercel API is called, but
+        # importing @/lib/alerts validates the full server env schema.
+        env:
+            DATABASE_URL: ${{ secrets.DATABASE_URL }}
+            AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+            AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+            AWS_REGION: ${{ secrets.AWS_REGION }}
+            S3_BUCKET: ${{ secrets.S3_BUCKET }}
+            SQS_QUEUE_URL: ${{ secrets.SQS_QUEUE_URL }}
+            STRIPE_SECRET_KEY: ${{ secrets.STRIPE_SECRET_KEY }}
+            STRIPE_WEBHOOK_SECRET: ${{ secrets.STRIPE_WEBHOOK_SECRET }}
+            RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+            RESEND_FROM_EMAIL: ${{ secrets.RESEND_FROM_EMAIL }}
+            BETTER_AUTH_SECRET: ${{ secrets.BETTER_AUTH_SECRET }}
+            NEXT_PUBLIC_APP_URL: ${{ secrets.NEXT_PUBLIC_APP_URL }}
+            DISCORD_ALERT_WEBHOOK_URL: ${{ secrets.DISCORD_ALERT_WEBHOOK_URL }}
+            VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+            VERCEL_ENV: ci
+        steps:
+            - name: Verify Vercel token is configured
+              run: |
+                  if [ -z "$VERCEL_TOKEN" ]; then
+                      echo "::error::secret VERCEL_TOKEN is not configured (see docs/guides/environment-setup.md)"
+                      exit 1
+                  fi
+
+            - name: Checkout
+              uses: actions/checkout@v4
+
+            - name: Setup Node and pnpm
+              uses: ./.github/actions/setup-node-pnpm
+
+            - name: Create empty env file
+              run: touch apps/web/.env.local
+
+            - name: Check the Deployment Check matches migrate-prod
+              run: pnpm -F web check:vercel-deployment-check
