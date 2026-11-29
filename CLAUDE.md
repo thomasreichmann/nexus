@@ -46,6 +46,14 @@ If a scratch script is unavoidable: run it from inside a workspace package,
 import `@playwright/test` (not `playwright`), wrap in `main().catch(...)` (no
 top-level await), arrows only in `page.evaluate`, target `$PORT` not `:3000`.
 
+## "Tested" Claims
+
+Write "tested" only for behaviour you watched happen, and cite what you
+observed in the same sentence or parenthetical: `(tested YYYY-MM-DD on #572)`
+or a run URL. Behaviour nobody observed is "inferred". `pnpm check` fails on a
+dated "tested" claim in any tracked file that cites no `#<number>` or URL
+(#575).
+
 ## Required Reading
 
 - **Before writing code:** `docs/ai/conventions.md` — naming, structure, style
