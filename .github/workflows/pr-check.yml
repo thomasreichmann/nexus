@@ -2,6 +2,10 @@ name: PR Check
 
 # labeled/unlabeled: the destructive-migration gate passes via the
 # migration:destructive label, so toggling it must re-run the check.
+#
+# Every job is skipped once the PR is closed or merged: editing a merged PR's
+# body still fires `edited`, and by then the head branch is deleted, so the
+# diff steps failed and GitHub emailed a red run for a PR that had landed.
 on:
     pull_request:
         types: [opened, edited, synchronize, reopened, labeled, unlabeled]
@@ -9,6 +13,7 @@ on:
 jobs:
     check-issue-reference:
         name: Check issue reference
+        if: github.event.pull_request.state == 'open'
         runs-on: ubuntu-latest
         steps:
             - name: Check for issue reference or no-issue reason
@@ -38,6 +43,7 @@ jobs:
     # sequencing is satisfied.
     check-destructive-migrations:
         name: Check destructive migrations
+        if: github.event.pull_request.state == 'open'
         runs-on: ubuntu-latest
         steps:
             - name: Checkout
@@ -117,6 +123,7 @@ jobs:
 
     flag-migrations:
         name: Flag migrations
+        if: github.event.pull_request.state == 'open'
         runs-on: ubuntu-latest
         permissions:
             pull-requests: write
@@ -204,6 +211,7 @@ jobs:
     # Advisory only: this job must never fail a PR.
     report-size:
         name: Report reviewable size
+        if: github.event.pull_request.state == 'open'
         runs-on: ubuntu-latest
         # A cosmetic comment must never be the reason a PR shows red.
         continue-on-error: true
