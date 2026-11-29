@@ -78,6 +78,17 @@ jobs:
               if: ${{ !cancelled() }}
               run: pnpm -F web e2e:coverage --check
 
+            # The two parts of `pnpm check` no turbo task reaches (#575): a
+            # dated "tested" claim has to cite a `#<number>` or a URL, and the
+            # root scripts have their own `node --test` suite. Without this
+            # step both only ran when someone ran `pnpm check` locally. The
+            # glob is quoted so node expands it, as in scripts/check.mjs.
+            - name: Tested-claims lint and script tests
+              if: ${{ !cancelled() }}
+              run: |
+                  node scripts/tested-claims.mjs
+                  node --test 'scripts/**/*.test.mjs'
+
     integration:
         # Required status check (#384): the real-DB tier (`*.integration.test.ts`)
         # against a throwaway Postgres with every migration applied. Keep the
