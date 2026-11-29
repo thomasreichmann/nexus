@@ -5,6 +5,7 @@ name: Uptime
 # them all green — this one GETs /api/health on both environments over the
 # public internet. A failed run is the alert: GitHub emails the workflow
 # author on scheduled-run failure, and the notify step posts to Discord.
+# The `promotion` job also checks that prod serves the newest build (#574).
 #
 # Deliberately in-repo instead of a third-party pinger (no new external
 # services). If monitoring must ever survive an Actions outage, the
@@ -182,6 +183,60 @@ jobs:
                       🔴 **Uptime check failed** (${{ matrix.env }}):
                       ${{ matrix.url }} —
                       ${{ steps.check.outputs.reason || 'see run' }} —
+                      <${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}>
+              run: |
+                  if [ -z "$DISCORD_ALERT_WEBHOOK_URL" ]; then
+                      echo "DISCORD_ALERT_WEBHOOK_URL not configured — skipping Discord notification."
+                      exit 0
+                  fi
+                  jq -n --arg content "$MESSAGE" '{content: $content}' |
+                      curl --silent --show-error --max-time 15 \
+                          -H 'Content-Type: application/json' \
+                          -d @- "$DISCORD_ALERT_WEBHOOK_URL"
+
+    # Production serving an older build than the newest ready one (#574): a
+    # STAGED build whose promotion never came (#556 gate) is invisible to the
+    # ping above, since the old build answers /api/health fine. Same rail and
+    # repeat behaviour as the pings: one Discord message per failed run.
+    #
+    # Same no-toolchain rule as the Discord step above: a one-file sparse
+    # checkout and the runner's preinstalled node, no pnpm install, so this
+    # costs seconds per run and the compare logic still lives in a tested
+    # file (apps/web/scripts/check-prod-promotion.mjs).
+    promotion:
+        name: Prod serves the newest build
+        runs-on: ubuntu-latest
+        steps:
+            - name: Verify Vercel token is configured
+              id: token
+              env:
+                  VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+              run: |
+                  if [ -z "$VERCEL_TOKEN" ]; then
+                      echo "::error::secret VERCEL_TOKEN is not configured (see docs/guides/environment-setup.md)"
+                      echo "reason=secret VERCEL_TOKEN is not configured" >> "$GITHUB_OUTPUT"
+                      exit 1
+                  fi
+
+            - name: Checkout the check script
+              uses: actions/checkout@v4
+              with:
+                  sparse-checkout: apps/web/scripts/check-prod-promotion.mjs
+                  sparse-checkout-cone-mode: false
+
+            - name: Compare newest ready build with the live one
+              id: check
+              env:
+                  VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+              run: node apps/web/scripts/check-prod-promotion.mjs
+
+            - name: Notify Discord
+              if: failure()
+              env:
+                  DISCORD_ALERT_WEBHOOK_URL: ${{ secrets.DISCORD_ALERT_WEBHOOK_URL }}
+                  MESSAGE: >-
+                      🔴 **Prod promotion check failed**:
+                      ${{ steps.token.outputs.reason || steps.check.outputs.reason || 'see run' }} —
                       <${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}>
               run: |
                   if [ -z "$DISCORD_ALERT_WEBHOOK_URL" ]; then
