@@ -20,14 +20,21 @@ import { identifyUser, initAnalytics } from '@/lib/posthog/client';
 export function PostHogAnalytics(): null {
     const { data: session } = useSession();
     const userId = session?.user?.id;
+    const email = session?.user?.email;
+    const name = session?.user?.name;
 
     useEffect(() => {
         initAnalytics();
     }, []);
 
+    // Email and name ride along so a tester reads as a person in PostHog, not
+    // as a user id (#589). Primitives in the deps, not `session.user`: the
+    // session object is a new reference on every refetch.
     useEffect(() => {
-        if (userId) identifyUser(userId);
-    }, [userId]);
+        if (userId && email !== undefined && name !== undefined) {
+            identifyUser(userId, { email, name });
+        }
+    }, [userId, email, name]);
 
     return null;
 }

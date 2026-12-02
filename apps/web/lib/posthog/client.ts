@@ -82,14 +82,24 @@ export function initAnalytics(): void {
     });
 }
 
+/** What PostHog shows in place of a raw user id (#589). */
+export interface PersonTraits {
+    email: string;
+    name: string;
+}
+
 /**
- * Binds the session to the PostHog person. Called on every render that has a
- * user, and cheap to repeat: the SDK short-circuits when the distinct id is
- * already the one being identified.
+ * Binds the session to the PostHog person and names it. Called on every
+ * render that has a user, and cheap to repeat: when the distinct id is already
+ * the one being identified the SDK sends the traits as a `$set` instead, and
+ * skips even that when they match what it last sent on this page.
+ *
+ * That `$set` branch is what names a tester who was identified before the
+ * traits existed — no sign-out needed, their next page load carries them.
  */
-export function identifyUser(userId: string): void {
+export function identifyUser(userId: string, traits: PersonTraits): void {
     if (!isEnabled || !isInitialized) return;
-    posthog.identify(userId);
+    posthog.identify(userId, { email: traits.email, name: traits.name });
 }
 
 /** Unbinds the person on sign-out so the next user isn't merged into the last. */

@@ -234,16 +234,28 @@ async function confirmUpload(
     // After the commit, and only on the branch that actually flipped state —
     // a duplicate confirm must not double-count in the funnel or re-enqueue
     // the thumbnail job.
-    if (isConfirmed) {
-        captureServerEvent(userId, PostHogEvent.UploadConfirmed, {
-            fileId: file.id,
-            sizeBytes: file.size,
-            batchId: file.batchId,
-        });
-        await enqueueThumbnailGeneration(db, file.id);
-    }
+    if (isConfirmed) await announceUploadConfirmed(db, userId, file);
 
     return { file };
+}
+
+/**
+ * What follows a file flipping to `available`, for both upload engines. One
+ * function because the two had drifted: the multipart path enqueued the
+ * thumbnail and never captured `upload_confirmed`, so every file of 100 MB and
+ * up read as never confirmed by the server (#589).
+ */
+async function announceUploadConfirmed(
+    db: DB,
+    userId: string,
+    file: Pick<File, 'id' | 'size' | 'batchId'>
+): Promise<void> {
+    captureServerEvent(userId, PostHogEvent.UploadConfirmed, {
+        fileId: file.id,
+        sizeBytes: file.size,
+        batchId: file.batchId,
+    });
+    await enqueueThumbnailGeneration(db, file.id);
 }
 
 async function initiateMultipartUpload(
@@ -350,10 +362,8 @@ async function completeMultipartUpload(
         }
     );
 
-    // Same post-commit, flip-branch-only enqueue as confirmUpload.
-    if (isConfirmed) {
-        await enqueueThumbnailGeneration(db, completed.id);
-    }
+    // Same post-commit, flip-branch-only announcement as confirmUpload.
+    if (isConfirmed) await announceUploadConfirmed(db, userId, completed);
 
     return { file: completed };
 }
