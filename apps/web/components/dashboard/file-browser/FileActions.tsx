@@ -103,6 +103,7 @@ export function useFileActions({
                 trpc.files.getDownloadUrl.queryOptions({ fileId: file.id })
             );
             captureEvent(PostHogEvent.FileDownloaded, {
+                source: 'file',
                 fileId: file.id,
                 sizeBytes: file.size,
                 isProbablyCold: isProbablyCold(file),

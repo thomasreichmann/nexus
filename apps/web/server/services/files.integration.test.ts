@@ -50,6 +50,8 @@ import { createFileRepo } from '@nexus/db/repo/files';
 import { createLibraryRepo } from '@nexus/db/repo/library';
 import { createRetrievalRequestRepo } from '@nexus/db/repo/retrievalRequests';
 import { createUploadBatchRepo } from '@nexus/db/repo/uploadBatches';
+import { PostHogEvent } from '@/lib/posthog/events';
+import { captureServerEvent } from '@/lib/posthog/server';
 import { InvalidStateError, NotFoundError } from '@/server/errors';
 import { fileService } from './files';
 
@@ -253,6 +255,14 @@ describe('upload transitions under concurrency (#381)', () => {
             usedBytes: FILE_SIZE,
             fileCount: 1,
         });
+        // ...and the funnel counts it once too. It used to count it never:
+        // only the single-part confirm captured the event (#589).
+        expect(captureServerEvent).toHaveBeenCalledOnce();
+        expect(captureServerEvent).toHaveBeenCalledWith(
+            user.id,
+            PostHogEvent.UploadConfirmed,
+            { fileId: file.id, sizeBytes: FILE_SIZE, batchId: file.batchId }
+        );
     });
 
     // Two tabs cancelling the same resumed record, or a cancel meeting the

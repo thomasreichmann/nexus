@@ -8,6 +8,8 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 import { formatBytes, formatDate } from '@/lib/format';
+import { captureEvent } from '@/lib/posthog/client';
+import { PostHogEvent } from '@/lib/posthog/events';
 import { useTRPC } from '@/lib/trpc/client';
 import { getLivePollOptionsWhile } from '@/lib/trpc/polling';
 
@@ -110,6 +112,7 @@ export function RetrievalDownloads({ requestId }: RetrievalDownloadsProps) {
                             style={{ animationDelay: `${index * 60}ms` }}
                         >
                             <ArtifactRow
+                                requestId={requestId}
                                 artifactId={artifact.artifactId}
                                 label={
                                     partCount === 1
@@ -127,12 +130,18 @@ export function RetrievalDownloads({ requestId }: RetrievalDownloadsProps) {
 }
 
 interface ArtifactRowProps {
+    requestId: string;
     artifactId: string;
     label: string;
     sizeBytes: number;
 }
 
-function ArtifactRow({ artifactId, label, sizeBytes }: ArtifactRowProps) {
+function ArtifactRow({
+    requestId,
+    artifactId,
+    label,
+    sizeBytes,
+}: ArtifactRowProps) {
     const trpc = useTRPC();
     const queryClient = useQueryClient();
 
@@ -145,6 +154,15 @@ function ArtifactRow({ artifactId, label, sizeBytes }: ArtifactRowProps) {
             const { url } = await queryClient.fetchQuery(
                 trpc.retrievals.artifactDownloadUrl.queryOptions({ artifactId })
             );
+            // Without this a restore delivered as zips ends at
+            // `retrieval_ready` for good: the person came back and took their
+            // files, and the funnel says they never did (#589).
+            captureEvent(PostHogEvent.FileDownloaded, {
+                source: 'restore_zip',
+                requestId,
+                artifactId,
+                sizeBytes,
+            });
             window.open(url, '_blank');
         } catch {
             // Same copy as the file browser's row download — one failure, one

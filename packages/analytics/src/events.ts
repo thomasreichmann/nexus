@@ -29,7 +29,11 @@ export const PostHogEvent = {
     RetrievalRequested: 'retrieval_requested',
     /** S3 reported the restore complete — hours later, no session attached. */
     RetrievalReady: 'retrieval_ready',
-    /** User opened a download URL. */
+    /**
+     * User opened a download URL. `source` says which: `file` is one file from
+     * its row or the viewer (carries `fileId`), `restore_zip` is one zip part
+     * of a multi-file restore (carries `requestId` and `artifactId`, #589).
+     */
     FileDownloaded: 'file_downloaded',
     /**
      * A folder gesture hit `MAX_FILES_PER_DROP` and the user was asked what
