@@ -1,216 +1,136 @@
-<div align="center">
-
 # Nexus
 
-**Deep storage made simple — "Dropbox for archival."**
+Nexus is long-term storage for photo and video archives. You upload a shoot, it lands in Amazon S3, and a day or two later it moves to Glacier Deep Archive, the cheapest storage class S3 has. The trade-off is access: getting an archived file back takes up to 48 hours.
 
-Nexus puts the files you want to keep but rarely touch (photo libraries, finished projects, raw footage) into Amazon S3 Glacier, so you pay archival prices for cold data instead of hot-storage prices for instant access you don't need.
+I built it for photographers, whose finished shoots have to be kept and are almost never opened again. It is a solo project, live at [nexus.thomasar.dev](https://nexus.thomasar.dev) and in an invite-only alpha.
 
-![License: ISC](https://img.shields.io/badge/License-ISC-blue.svg)
-![Node 24](https://img.shields.io/badge/node-24-339933?logo=node.js&logoColor=white)
-![pnpm 10](https://img.shields.io/badge/pnpm-10-F69220?logo=pnpm&logoColor=white)
-![Next.js 16](https://img.shields.io/badge/Next.js-16-black?logo=next.js)
-![TypeScript](https://img.shields.io/badge/TypeScript-5-3178C6?logo=typescript&logoColor=white)
-
-[Live demo](https://nexus.thomasar.dev) · [Architecture](docs/architecture/_index.md) · [Decisions (ADRs)](docs/decisions/_index.md) · [Getting started](docs/guides/getting-started.md)
-
-[![Nexus dashboard](.github/assets/dashboard.png)](https://nexus.thomasar.dev)
-
-<sub>The dashboard: storage overview, file-type breakdown, and active Glacier retrievals.</sub>
-
-</div>
+![Walkthrough of the app: the dashboard, the library of upload batches, one batch open with a restore in progress, several photos selected, the photo viewer, and the upload page](.github/assets/demo.webp)
 
 ## Why I built this
 
-My mother is a photographer with a decade of shoots living on a closet full of external drives. One of them started failing, and a corruption scare nearly took a wedding's worth of photos with it. The right home for that data is cold cloud storage — it's cheap and durable — but the consumer tools are built around instant access you pay for every month and never use. Nexus is the archival-first version: store cold, pay cold, and accept a wait when you actually need a file back. Photographers and anyone with large, rarely-touched archives are the people it's for.
+My mother is a photographer. Her archive was years of shoots on external drives in a closet, until one of those drives started corrupting files and she nearly lost work to it.
+
+Deep Archive costs about $1 per terabyte a month, but using it directly takes an AWS account and a working knowledge of lifecycle rules and restore requests. Nexus puts an upload-and-browse interface in front of it and tells you about the wait up front.
+
+## What it does
+
+- **Upload a shoot.** Drop files or a whole folder, and each upload becomes a named batch. Files go straight from the browser to S3, and anything over 100 MB resumes after a dropped connection or a reload.
+- **Browse it later.** Thumbnails are made right after upload and kept in regular storage, so a batch stays browsable while the originals are archived. RAW files and video get them too.
+- **Get files back.** Select files or a whole batch and request them. They are ready within 48 hours, you get one email, and two or more files arrive as zips.
+- **Send a link.** Separately from the archive, [/share](https://nexus.thomasar.dev/share) takes up to 5 GB without an account and gives you a link that works for 24 hours.
+
+![An open batch of eight RAW photos shown as thumbnails, with the list of other batches beside it](.github/assets/files.png)
 
 ## How it works
 
-Glacier is cheap because retrieval isn't instant. Restoring an object takes minutes to hours. The interesting engineering in Nexus is making that asynchronous restore feel like a normal download: you request a file, the system kicks off an S3 restore, and you get a clear status until it's ready.
-
-<div align="center">
-
-![Walkthrough: storage overview, bulk restore, and upload](.github/assets/demo.webp)
-
-<sub>A walkthrough: storage overview, archived shoots grouped by upload batch, multi-select with bulk restore, a photo in the viewer, then upload.</sub>
-
-</div>
-
 ```mermaid
 flowchart LR
-    U[User] -->|presigned PUT| S3[(S3 · Glacier)]
-    U -->|metadata| API[Next.js / tRPC API]
-    API --> DB[(Postgres · Drizzle)]
-    API -->|enqueue async jobs| SQS[SQS]
-    SQS --> W[Lambda worker]
-    W --> DB
-    API -->|HeadObject / RestoreObjectCommand| S3
-    EB[EventBridge · every 15m] --> W
-    W -->|HeadObject on pending retrievals| S3
+    U[Browser] -->|presigned PUT| F[(S3 files bucket · Standard, then Deep Archive)]
+    U --> A[Next.js and tRPC on Vercel]
+    A --> D[(Postgres)]
+    A -->|jobs| Q[SQS]
+    Q --> W[Lambda worker]
+    T[Scheduler · every 15 min] --> W
+    W --> D
+    W -->|HeadObject · RestoreObject| F
+    W -->|thumbnails| TH[(S3 derived bucket)]
+    W -->|zips| Z[(S3 artifacts bucket)]
+    F --> C[CloudFront · signed URLs]
+    Z --> C
+    C --> X[Browser download]
 ```
 
-Upload is a presigned `PUT` (or multipart for large files) straight to S3, with file metadata tracked in Postgres. **Every uploaded file is stored in Glacier by default** — a bucket lifecycle rule sweeps anything over 128 KB into Deep Archive. Nothing in the database mirrors an object's storage class: S3 owns that, and it is read with a `HeadObject` at the moment it matters. Files are grouped by upload batch (a photographer's natural unit is "a shoot"), and a restore in flight shows on the file and its batch:
+Uploads never pass through the app server: the API signs URLs and the browser sends the bytes to S3. A lifecycle rule then moves every object over 128 KB to Deep Archive, in practice 24 to 48 hours after upload.
 
-<div align="center">
+A restore is the slow path. The API records the request and queues a job, and the worker asks S3 to restore each cold object. Every 15 minutes a scheduled run checks what has thawed, builds zips for multi-file requests, and sends one email when the request is complete.
 
-![A shoot opened into its photos, with a restore in progress](.github/assets/files.png)
+## Design decisions
 
-</div>
+Each has a longer write-up in its issue.
 
-Retrieval runs through a state machine:
+- **The database does not track storage class** ([#416](https://github.com/thomasreichmann/nexus/issues/416)). It used to, fed by S3 lifecycle events, until a sweep of about 1,100 events in the dev environment exhausted the connection pooler and left 861 rows wrong. Now the app asks S3 with a `HeadObject` when someone downloads or restores.
+- **A multi-file restore is one request, delivered as zips** ([#406](https://github.com/thomasreichmann/nexus/issues/406)). The zips are streamed from S3 to S3 with constant memory, stored uncompressed, and capped at 4 GB each, which avoids zip64.
+- **Thumbnails are made before the original goes cold** ([#350](https://github.com/thomasreichmann/nexus/issues/350)). Once a file is in Deep Archive, reading it takes a restore, so the job runs right after upload. For RAW files the worker reads only the first 8 MB and extracts the preview the camera embedded.
+- **Uploads are built for moving a whole archive in** ([#399](https://github.com/thomasreichmann/nexus/issues/399)). The queue lives outside React, so uploads keep running while you use the rest of the app, and multipart progress is saved in the browser, so they survive a reload. One drop can queue up to 50,000 files.
+- **Production waits for its migration** ([#556](https://github.com/thomasreichmann/nexus/issues/556)). A `main` build only gets the production domain once the prod migration has passed on the same commit. Before that, a failed migration left a live build selecting a column that did not exist yet.
 
-```mermaid
-stateDiagram-v2
-    [*] --> pending: user requests file
-    pending --> in_progress: RestoreObjectCommand sent
-    in_progress --> ready: worker poll observes the restore
-    ready --> expired: temporary restore window passes
-    ready --> [*]: presigned download
-    in_progress --> failed: AWS error
-```
+## Testing and CI
 
-A download URL is only ever issued once S3 says the bytes are readable — the check is a `HeadObject` at request time, not a database column. The `ready` transition is made by a scheduled worker run that HEADs the objects behind its own pending retrievals, so the work is bounded by that set rather than by S3's event rate. Every restore runs at S3's Bulk tier, Deep Archive's cheapest, which AWS says typically finishes within 48 hours. Files that haven't transitioned to Deep Archive yet skip the restore and are ready in minutes.
+Repository and query code is only tested against a real Postgres. A mutation-testing audit showed why: tests on a mocked database killed 4 of 11 mutants, and three of the survivors dropped a user-ownership filter ([#489](https://github.com/thomasreichmann/nexus/issues/489)).
 
-## Engineering highlights
+| Tier                             | Runs against                                                  | When                       |
+| -------------------------------- | ------------------------------------------------------------- | -------------------------- |
+| Unit (Vitest)                    | Nothing outside the process                                   | Every PR                   |
+| Integration (Vitest)             | Postgres 17 with every migration applied                      | Every PR                   |
+| Smoke, flows, admin (Playwright) | A production build of the app, pointed at the dev environment | After each merge to `main` |
+| Validate (Playwright)            | The dev environment, with real S3 objects and the dev worker  | By hand                    |
 
-- **Observed Glacier restore** — a `pending → ready → expired` state machine driven by a scheduled worker poll ([`apps/worker/src/pollRetrievals.ts`](apps/worker/src/pollRetrievals.ts)) that HEADs only the objects behind its own pending rows. Replaced an S3→SNS→webhook rail that fell over under a lifecycle sweep: the DB records intent, S3 owns object state. Presigned download gates on a live `HeadObject`.
-- **Idempotent billing & alarm webhooks** — Stripe and CloudWatch events are deduped through a shared `webhooks` table. Signature verification, unique-violation handling for redelivery races, and terminal-state guards keep replayed or out-of-order events from double-processing. Prices resolve by Stripe metadata, so the same code runs in test and live ([`lib/stripe/`](apps/web/lib/stripe)).
-- **A real E2E coverage gate** — [`apps/web/scripts/e2e-coverage.ts`](apps/web/scripts/e2e-coverage.ts) derives routes from the `app/` tree, so "100% covered" can't be hollow. It fails the build on a page that's missing from the manifest, a typo'd `@page`/`@uc` tag, or a validate-only case with no `manual:` reason.
-- **Published tooling** — [`packages/trpc-devtools`](packages/trpc-devtools) is a standalone tRPC devtools panel shipped to npm (MIT, with build provenance) and consumed by the web app.
-- **A typed monorepo** — [`@nexus/db`](packages/db) is the single source of truth for schema, migrations, and repositories. It also exports typed test-seeding helpers (`@nexus/db/test-db`) shared by unit and E2E tests.
+The first two tiers gate a pull request. The Playwright tiers run after merge and alert on failure. The rules are in [`docs/conventions/testing.md`](docs/conventions/testing.md).
 
-## Tech stack
+## Stack
 
-| Layer     | Technology                                    |
-| --------- | --------------------------------------------- |
-| Framework | Next.js 16, React 19, TypeScript              |
-| API       | tRPC v11 (end-to-end typesafe)                |
-| Database  | Supabase (PostgreSQL), Drizzle ORM            |
-| Storage   | AWS S3 Glacier (presigned uploads)            |
-| Async     | AWS SQS + Lambda worker, EventBridge schedule |
-| Auth      | BetterAuth                                    |
-| Payments  | Stripe (subscriptions + webhooks)             |
-| UI        | Tailwind, shadcn/ui                           |
-| Monorepo  | pnpm workspaces, Turborepo                    |
-| Testing   | Vitest, Playwright                            |
+| Layer                | What                                                                          |
+| -------------------- | ----------------------------------------------------------------------------- |
+| App                  | Next.js 16 (App Router), React 19, TypeScript, tRPC 11, Tailwind 4, shadcn/ui |
+| Data                 | Postgres 17 on Supabase, Drizzle ORM                                          |
+| Auth, billing, email | BetterAuth, Stripe, Resend                                                    |
+| Storage and async    | S3, CloudFront, SQS, Lambda on Node.js 22, EventBridge Scheduler              |
+| Infrastructure       | Terraform for AWS, Vercel for the web app                                     |
+| Tooling              | pnpm workspaces, Turborepo, Vitest, Playwright, Stryker                       |
+| Observability        | Sentry, PostHog, CloudWatch alarms posted to Discord                          |
 
-## Project structure
+## Run it locally
 
-```
-nexus/
-├── apps/
-│   ├── web/                 # Next.js 16 app — App Router UI, tRPC API, S3 + Stripe
-│   │   ├── app/             # Routes, server actions, webhook handlers
-│   │   ├── server/          # tRPC routers + services (restore state machine, billing)
-│   │   ├── lib/             # storage (S3/Glacier), env validation, Stripe, SNS envelopes
-│   │   ├── components/      # UI (Tailwind + shadcn/ui)
-│   │   └── e2e/             # Playwright suites + coverage gate
-│   └── worker/              # AWS Lambda SQS consumer — typed async-job registry
-├── packages/
-│   ├── analytics/           # @nexus/analytics — PostHog event names + server-side capture
-│   ├── db/                  # @nexus/db — Drizzle schema, migrations, repositories, test-db
-│   ├── email/               # @nexus/email — Resend sender + React Email templates
-│   └── trpc-devtools/       # Published tRPC devtools panel (npm)
-├── docs/                    # Obsidian vault — architecture, ADRs, guides, planning
-└── scripts/                 # Repo automation (check, coverage summaries)
-```
+The web app runs on your machine against real services, so you need:
 
-## Getting started
-
-### Prerequisites
-
-- Node.js 24 (`.nvmrc` pins the version)
-- pnpm 10.26+
-- A Supabase project (PostgreSQL)
-- An AWS account with an S3 bucket, plus SQS and a Lambda worker for the async flow
-- A Stripe account (test mode is fine)
-
-### Quick start
+- Node.js 24 (see `.nvmrc`) and pnpm 10
+- a Postgres database
+- an AWS account with an S3 bucket and an SQS queue
+- a Stripe secret key in test mode and a Resend API key
 
 ```bash
-git clone <repo-url> && cd nexus
+git clone https://github.com/thomasreichmann/nexus.git
+cd nexus
 pnpm install
-
-# Configure environment (see Environment variables below)
 cp apps/web/.env.example apps/web/.env.local   # then fill in real values
-
-pnpm -F db db:migrate                            # apply database migrations
-pnpm dev                                         # http://localhost:3000
+pnpm -F db db:migrate                          # apply migrations to DATABASE_URL
+pnpm dev                                       # http://localhost:3000
 ```
 
-> Maintainers with Vercel access can skip the copy step and run `pnpm env:pull` to fetch `apps/web/.env.local` directly.
-
-## Environment variables
-
-Validated at startup by [`apps/web/lib/env/schema.ts`](apps/web/lib/env/schema.ts) (the canonical list) and imported type-safely via `@/lib/env`. A missing or malformed variable fails the build, not a request.
-
-| Category | Variables                                                                                |
-| -------- | ---------------------------------------------------------------------------------------- |
-| Database | `DATABASE_URL`                                                                           |
-| Auth     | `BETTER_AUTH_SECRET` (32+ chars)                                                         |
-| AWS      | `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_REGION`, `S3_BUCKET`, `SQS_QUEUE_URL` |
-| Stripe   | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`                                             |
-| Email    | `RESEND_API_KEY`, `RESEND_FROM_EMAIL`                                                    |
-| Public   | `NEXT_PUBLIC_APP_URL`                                                                    |
-
-The worker Lambda has its own environment, set by Terraform rather than Vercel — see [`apps/worker/README.md`](apps/worker/README.md).
-
-## Commands
+[`apps/web/.env.example`](apps/web/.env.example) documents the variables. The worker only runs as a Lambda, so thumbnails, restores and zip builds need the AWS side deployed: [`infra/terraform`](infra/terraform/README.md) defines a whole environment.
 
 ```bash
-pnpm dev          # Start the web app
-pnpm check        # Lint + build + test (run before committing)
-pnpm build        # Build all workspaces
-pnpm lint         # ESLint
-pnpm test         # Unit + integration (Vitest)
-pnpm typecheck    # TypeScript, no emit
-pnpm test:e2e     # Full Playwright suite
+pnpm check                         # prettier, lint, build and unit tests; run before committing
+pnpm test                          # unit tests (Vitest)
+pnpm test:integration:fresh        # integration tests on a throwaway local Postgres
+pnpm -F web test:e2e:smoke         # Playwright smoke tier, against a production build
+pnpm -F db db:generate             # write a migration from schema changes
 ```
 
-Database commands run from the `db` package:
+## Repository layout
 
-```bash
-pnpm -F db db:generate        # Generate a migration from schema changes
-pnpm -F db db:migrate         # Apply pending migrations
-pnpm -F db db:studio          # Open Drizzle Studio
-pnpm -F db db:custom <name>   # Empty migration for RLS / SQL functions
-```
-
-## Testing & CI
-
-- **Unit & integration** — Vitest across `web`, `db`, and `worker` (~430 cases).
-- **End-to-end** — a 4-tier Playwright suite (`smoke` / `flows` / `admin` / `validate`). Pick the smallest tier that covers a change:
-    ```bash
-    pnpm -F web test:e2e:smoke    # page renders + light flows (run after any UI change)
-    pnpm -F web test:e2e:flows    # file browser + upload interactions
-    pnpm -F web test:e2e:admin    # admin jobs / files / dev-tools
-    ```
-    Test data is seeded through typed back-door helpers (`@nexus/db/test-db`). Only the behavior under test goes through the UI.
-- **Coverage gate** — `pnpm -F web e2e:coverage --check` fails CI when a page or use-case ships without a test (see the highlights above).
-
-CI ([`.github/workflows/`](.github/workflows)) runs lint/typecheck/build/unit tests plus the real-Postgres integration tier on every PR (`ci.yml`), gates PRs on a linked issue (`pr-check.yml`), checks for migration drift (`migration-drift.yml`), migrates and deploys after merge (`post-merge.yml`), then runs the smoke, admin and flows e2e tiers against dev (`post-merge-e2e.yml`), and publishes `trpc-devtools` to npm with provenance (`publish-trpc-devtools.yml`).
+| Path                                               | What is in it                                                                              |
+| -------------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| [`apps/web`](apps/web)                             | The Next.js app: pages, tRPC routers and services, the Playwright suites                   |
+| [`apps/worker`](apps/worker/README.md)             | The Lambda bundle: job handlers and the scheduled retrieval poll                           |
+| [`packages/db`](packages/db)                       | Drizzle schema, migrations, repositories and test fixtures                                 |
+| [`packages/email`](packages/email)                 | The Resend client and email templates, shared by the app and the worker                    |
+| [`packages/analytics`](packages/analytics)         | PostHog event names and server-side capture                                                |
+| [`packages/async`](packages/async)                 | The semaphore that caps concurrent S3 calls                                                |
+| [`packages/trpc-devtools`](packages/trpc-devtools) | A devtools panel for tRPC, [published to npm](https://www.npmjs.com/package/trpc-devtools) |
+| [`infra/terraform`](infra/terraform/README.md)     | The AWS side of both environments                                                          |
+| [`docs`](docs), [`scripts`](scripts)               | Guides, conventions and runbooks; repo automation such as `pnpm check`                     |
 
 ## Status
 
-- **Working** — single + multipart uploads to Glacier, the async retrieval flow with status tracking, Stripe subscriptions and webhooks, a file browser grouped by upload batch, and admin tooling.
-- **In progress** — the Lambda worker. The SQS dispatch and a typed, tested job registry are wired end to end; the first concrete job handler (account deletion) is landing now.
-- **Working** — infrastructure as code. Both AWS environments (bucket, lifecycle, SQS/SNS, Lambda, EventBridge, IAM) are stamped from one Terraform module set in [`infra/terraform/`](infra/terraform/README.md).
+Nexus is in an invite-only alpha with a handful of testers. Uploads, thumbnails, restores, zip delivery and share links are deployed to production. Public sign-up works too and starts a 30-day trial with 1 TB.
 
-## Documentation
+Not done yet:
 
-Detailed docs live in [`docs/`](docs/index.md) as an Obsidian vault:
-
-| Section                                     | Description                                     |
-| ------------------------------------------- | ----------------------------------------------- |
-| [Architecture](docs/architecture/_index.md) | System design, tech stack, principles           |
-| [Decisions](docs/decisions/_index.md)       | Architecture Decision Records                   |
-| [Guides](docs/guides/_index.md)             | Getting started, database workflow, storage API |
-| [Conventions](docs/conventions/_index.md)   | Naming, structure, testing patterns             |
-| [Planning](docs/planning/_index.md)         | Roadmap, MVP scope, validation plan             |
-| [AI Context](docs/ai/_index.md)             | Conventions and patterns for AI assistants      |
-
-New contributors: start with [Getting Started](docs/guides/getting-started.md) and [Conventions](docs/ai/conventions.md).
+- **Billing.** Checkout and subscription webhooks are built, but they run against Stripe's test mode, so nobody can be charged ([#213](https://github.com/thomasreichmann/nexus/issues/213)).
+- **Account settings.** Only the subscription section works. Profile editing, password change and account deletion are placeholders.
+- **Google sign-in.** The button is there, but OAuth is not configured.
 
 ## License
 
-[ISC](LICENSE) © Thomas Reichmann
+[ISC](LICENSE). `packages/trpc-devtools` is published separately under [MIT](packages/trpc-devtools/LICENSE).
