@@ -64,7 +64,7 @@ Terse reference for AI agents. Detailed examples with code: [[../conventions/nam
 
 ## Testing
 
-- Before writing or reviewing a test, read [[../conventions/testing#Writing a test|Writing a test]]. Tiers and commands: [[../conventions/testing|Testing]], `apps/web/CLAUDE.md`
+- Before writing a test, read [[../conventions/testing#Writing a test|Writing a test]]. Tiers and commands: `apps/web/CLAUDE.md`
 - Every new page gets a smoke test: public pages in `e2e/smoke/` with `setupConsoleErrorTracking`, authenticated pages in `e2e/smoke/authenticated/` with the `authenticated` fixture (`userRole`)
 - Repository/query code: a real-DB `*.integration.test.ts` next to the code, never a mocked DB
 
@@ -99,23 +99,9 @@ Full pattern: [[../guides/server-architecture|Server Architecture Guide]].
 
 ## DB Migrations (Expand/Contract)
 
-`post-merge.yml` migrates dev and prod within ~1 minute of merge, before the
-web and worker deploys.
-
-- Every migration must be compatible with the bundle deployed both before and
-  after its merge.
-- A schema change and the code that reads it ship in one PR: prod code never
-  goes live before its migration (#556, `apps/web/README.md` → Deployment).
-- Destructive DDL (`DROP TABLE`/`DROP COLUMN`, `RENAME`, `SET DATA TYPE`)
-  ships alone: merge the code that stops referencing the object, wait until
-  it is deployed on every plane (web + worker), then merge the migration in
-  its own PR, labelled `migration:destructive`. `pr-check.yml` fails
-  without the label.
-- Infra rails (webhook route, queue, schedule) follow the same order:
-  provision the new path first, remove the old one in a follow-up merge.
-- Migrate with `pnpm -F db db:migrate`, never `drizzle-kit migrate`, which
-  has no lock timeout (#555). Failed or stuck prod migration:
-  [[../infra/prod-db-locks|Prod DB Locks]].
+Before writing a migration or changing the schema, read
+`packages/db/CLAUDE.md`: expand/contract ordering, the
+`migration:destructive` label, `pnpm -F db db:migrate`.
 
 ## Issue-Driven Development
 
