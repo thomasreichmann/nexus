@@ -1,7 +1,7 @@
 ---
 title: GitHub Workflow for AI Agents
 created: 2026-01-18
-updated: 2026-11-29
+updated: 2026-12-03
 status: active
 tags:
     - ai
@@ -17,9 +17,9 @@ ai_summary: 'How AI agents should create, link, and manage GitHub issues'
 
 ## Creating Issues
 
-1. **Get explicit approval** — draft content, present to user first
-2. **Check duplicates** — `gh issue list --search "keyword"`
-3. **One issue per coherent unit of work**
+1. Draft the issue and get the user's explicit approval before creating it.
+2. Check for duplicates: `gh issue list --search "keyword" --limit 10`.
+3. One issue per coherent unit of work. If it needs a module, table or pattern that doesn't exist yet, create that first as its own `architecture` issue.
 
 ```bash
 gh issue create --title "Brief title" --label "area,type,status" --body "$(cat <<'EOF'
@@ -37,78 +37,43 @@ EOF
 
 ### Labels
 
-| Area           | Type       | Status          |
-| -------------- | ---------- | --------------- |
-| `frontend`     | `feature`  | `needs-details` |
-| `backend`      | `bug`      | `ready`         |
-| `infra`        | `chore`    |                 |
-| `docs`         | `refactor` |                 |
-| `architecture` |            |                 |
-
-Project labels: `trpc-devtools` (for npm package), none for Nexus core.
-Every issue MUST have exactly one status label (`needs-details` or `ready`).
-
-### Prerequisites Checklist
-
-Before creating: check what modules/tables/patterns are needed. If prerequisites don't exist, create foundational issues first with `architecture` label.
+- **Area:** `frontend` (UI, React, Next.js), `backend` (API, tRPC, DB), `infra` (Terraform, AWS, deployment), `docs`, `architecture` (foundational work other issues depend on).
+- **Type:** `feature`, `bug`, `chore` (maintenance), `refactor` (no behaviour change).
+- **Status, exactly one per issue:** `needs-details` (incomplete, groom before working on it) or `ready` (fully specified).
+- **Project:** `trpc-devtools` for the npm package; none for Nexus core.
 
 ## Issue Relationships
 
-### GraphQL Helper Pattern
+The mutations take node IDs, not issue numbers. `removeSubIssue` and `removeBlockedBy` take the same input as their `add` forms.
 
 ```bash
-# Get node IDs for any two issues
+# Node IDs for two issues
 gh api graphql -f query='
-query {
-  repository(owner: "OWNER", name: "REPO") {
-    a: issue(number: NUM_A) { id }
-    b: issue(number: NUM_B) { id }
-  }
-}'
-```
+query { repository(owner: "OWNER", name: "REPO") {
+  a: issue(number: NUM_A) { id }
+  b: issue(number: NUM_B) { id }
+} }'
 
-### Sub-Issues (Parent/Child)
-
-Use when B is _part of_ A.
-
-```bash
+# Sub-issue: CHILD is part of PARENT
 gh api graphql -f query='
 mutation { addSubIssue(input: { issueId: "PARENT_ID", subIssueId: "CHILD_ID" }) { issue { number } } }'
 
-# Remove:
-mutation { removeSubIssue(input: { issueId: "PARENT_ID", subIssueId: "CHILD_ID" }) { issue { number } } }
-```
-
-### Blocking (Dependencies)
-
-Use when B must complete _before_ A can start.
-
-```bash
+# Blocked-by: BLOCKING must finish before BLOCKED can start
 gh api graphql -f query='
 mutation { addBlockedBy(input: { issueId: "BLOCKED_ID", blockingIssueId: "BLOCKING_ID" }) { issue { number } } }'
 
-# Remove:
-mutation { removeBlockedBy(input: { issueId: "BLOCKED_ID", blockingIssueId: "BLOCKING_ID" }) { issue { number } } }
-```
-
-### Check Relationships
-
-```bash
+# Check an issue's parent and children
 gh api graphql -f query='
-query {
-  repository(owner: "OWNER", name: "REPO") {
-    issue(number: NUM) {
-      title
-      parent { number title }
-      subIssues(first: 10) { nodes { number title state } }
-    }
-  }
-}'
+query { repository(owner: "OWNER", name: "REPO") { issue(number: NUM) {
+  title
+  parent { number title }
+  subIssues(first: 10) { nodes { number title state } }
+} } }'
 ```
 
 ## Updating Issues
 
-**Rewrite the body; don't comment.** Grooming notes, verification findings, scope changes, corrections, and status updates go into the body — a comment leaves the stale body in place for the next reader (or `/work` agent) to act on, and its content gets missed. GitHub keeps body edit history, so nothing is lost and the body needs no changelog of its own. Put the change where it belongs (Description, Out of Scope) and delete any comment the rewrite folds in. Comments are for conversation with another person; the rare exception is noted at the time.
+**Rewrite the body; don't comment.** Grooming notes, verification findings, scope changes, corrections and status updates go into the body, in the section they belong to. A comment leaves the stale body in place for the next reader to act on. Delete any comment the rewrite folds in, and add no changelog: GitHub keeps the body's edit history. Comments are for conversation with another person.
 
 ```bash
 gh issue edit 42 --body-file <scratchpad file>   # the whole body, rewritten
@@ -117,43 +82,22 @@ gh issue edit 42 --remove-label "blocked"
 gh issue close 42 --comment "Completed in PR #45"
 ```
 
+When reading, fetch only the fields you need: `gh issue view 42 --json title,body,state`.
+
 ## Merging PRs
 
-`main` is guarded by one ruleset, `main: PR + green checks`: a PR is required, no force-pushes, and the required checks (`Checks`, `Check issue reference`, `Check destructive migrations`, `Integration tests`) must be green **on a branch that is up to date with `main`**. A PR behind `main` shows `mergeStateStatus: BEHIND` and can't merge until it is updated and rechecked, and every merge puts the other open PRs behind.
+`main` takes a PR only when the required checks (`Checks`, `Check issue reference`, `Check destructive migrations`, `Integration tests`) are green on a branch that is up to date with `main`. Every merge puts the other open PRs behind, so merge with the train:
 
 ```bash
 pnpm merge-train 42            # one PR
 pnpm merge-train 42 43 44      # several, merged in this order
 ```
 
-`merge-train` (`scripts/merge-train.mjs`, #585) does the loop for each PR in turn: updates the branch if it is behind, waits for the required checks on the new head, squash-merges, and holds the next merge until the previous one's post-merge run has finished, so runs don't pile up in one concurrency group (#576). It stops, saying why and which PRs are left, at a PR that is closed, a draft, conflicting or red on a required check, and at a post-merge run that didn't pass. Run the same command again to resume: PRs already merged are skipped. Expect a few minutes per PR (one CI run, or one post-merge run, whichever is longer), unattended.
+For each PR in turn it updates the branch, waits for the required checks, squash-merges, then waits for that merge's post-merge run before starting the next. Expect a few minutes per PR, unattended. It stops, naming the reason and the PRs left, at a PR that is closed, a draft, conflicting or red on a required check, and at a post-merge run that didn't pass. Fix the cause and run the same command again: merged PRs are skipped.
 
-It is a stand-in for a GitHub merge queue, which needs an organization-owned repository.
+To do one by hand: `gh pr update-branch 42`, `gh pr checks 42 --watch`, `gh pr merge 42 --squash`. Never pass `--admin`: it bypasses the ruleset.
 
-By hand, the same steps:
-
-```bash
-gh pr view 42 --json mergeStateStatus   # BEHIND: update it first
-gh pr update-branch 42                  # merges main into the PR branch
-gh pr checks 42 --watch                 # wait for the new run
-gh pr merge 42 --squash
-```
-
-Admin bypass (`gh pr merge --admin`) still skips the rule, and with it the spacing between merges.
-
-## Referencing Issues
-
-| Context      | Format                       |
-| ------------ | ---------------------------- |
-| Commit       | `feat: add login form (#42)` |
-| PR (closing) | `Closes #42`                 |
-| PR (related) | `Related to #42`             |
-
-## Token Efficiency
-
-- Fetch only needed fields: `--json title,body,state`
-- Don't re-fetch issues already read
-- Use `--limit` when listing
+`Check issue reference` needs `Closes #42` (or `Fixes`, `Resolves`) or `No-Issue: <reason>` in the PR body. `Related to #42` links an issue without closing it and doesn't satisfy the check.
 
 ## Related
 
