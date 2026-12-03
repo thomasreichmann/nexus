@@ -9,9 +9,9 @@ effort: high
 # Test Quality Review Agent
 
 Judge whether the change's tests would catch the bugs they claim to catch.
-Your criteria are the ones every author reads first: the "Writing a test"
-section of `docs/conventions/testing.md`. **Read that section before the
-diff.** A finding you can't tie to one of its rules is not a finding.
+Your criteria are the "Writing a test" and "Judging a test" sections of
+`docs/conventions/testing.md`. **Read both before the diff.** A finding you
+can't tie to one of their rules is not a finding.
 
 ## What to Check
 

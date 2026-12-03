@@ -30,12 +30,13 @@ A test earns its place when breaking the behaviour it names turns it red.
 1. **Write the code.**
 2. **Run `pnpm cov:touched`** ([reference](#after-coding-pnpm-covtouched)).
    Look at the `untested` and `e2e-only` files first.
-3. **Decide what each uncovered behaviour needs:** the code's
-   [quadrant](#code-quadrants) and the [level](#which-level) that would see
-   it break.
-4. **Write the test.** Assert on outcomes, pin every boundary (a `<`, a cap,
-   a clamp) at the edge value itself, and check the test against the
-   [four pillars](#the-four-pillars) and the [smells](#smells).
+3. **Pick the [level](#which-level)** that would see each uncovered behaviour
+   break.
+4. **Write the test.**
+    - Assert on what the code returns, throws, writes to the DB or shows the
+      user, not on how it got there (call counts, mocked payloads, log text).
+    - Pin every boundary (a `<`, a cap, a clamp) at the edge value itself.
+    - One behaviour per test, with every precondition set in the test.
 5. **Break the behaviour and watch the test go red:** flip the `<`, drop the
    `WHERE` term or delete the call, then revert. If the test stays green, fix
    the test. Say what you broke in the PR.
@@ -43,35 +44,39 @@ A test earns its place when breaking the behaviour it names turns it red.
    changed files. Each survivor is a missing test, an assertion to tighten,
    or a change no one could notice.
 
+Reviewers grade the result against [Judging a test](#judging-a-test). Read it
+when a review cites a pillar or a smell, or before improving existing tests.
+
 ### Which level
 
 Pick the **lowest level at which the bug would be visible.**
 
-| Where the correctness lives                                                     | Level                                                   |
-| ------------------------------------------------------------------------------- | ------------------------------------------------------- |
-| Logic with no I/O: rules, calculations, parsing, status derivation              | **Unit**                                                |
-| SQL: predicates, ownership scoping, upserts, unique indexes, concurrent writes  | **Integration**, on the real DB                         |
-| A service, route or handler coordinating several collaborators                  | **Integration**, stubbing only S3, SQS, Stripe, PostHog |
-| A route or service branch decided by its inputs, not by SQL                     | **Unit**, asserting the response or thrown error        |
-| What a user sees and does: pages, auth guards, flows, client ↔ tRPC ↔ DB wiring | **E2E** (smoke, flows, admin): see the next table       |
+- **Unit:** logic with no I/O (rules, calculations, parsing, status
+  derivation), and a route or service branch decided by its inputs rather
+  than by SQL (assert the response or the thrown error).
+- **Integration, on the real DB:** SQL (predicates, ownership scoping,
+  upserts, unique indexes, concurrent writes), and a service, route or
+  handler coordinating several collaborators. Stub only S3, SQS, Stripe and
+  PostHog.
+- **E2E** (smoke, flows, admin): what a user sees and does. Pages, auth
+  guards, flows, client ↔ tRPC ↔ DB wiring.
 
 For a presentational component, unit-test the logic you pull out of it. Smoke
 and e2e cover the rendering.
 
 A UI change gets a smoke test and unit tests by default. Write an E2E test
-only where this table says so:
+only for:
 
-| The UI change                                                | Write                                                  |
-| ------------------------------------------------------------ | ------------------------------------------------------ |
-| Multi-step interaction, or one component acting on another   | E2E test                                               |
-| State change: retry, status transition, optimistic update    | E2E test                                               |
-| Auth guard or role-based access                              | E2E test                                               |
-| Filtering, pagination or sorting of server data              | E2E test                                               |
-| New page                                                     | Smoke test (`e2e/smoke/authenticated/` behind a login) |
-| Static or display-only page, single-step form, layout change | Smoke + unit (the form's schema)                       |
+- a multi-step interaction, or one component acting on another
+- a state change: retry, status transition, optimistic update
+- an auth guard or role-based access
+- filtering, pagination or sorting of server data
 
-A new page or use-case also goes in the manifest
-([E2E Coverage](#e2e-coverage-100-target)).
+A new page gets a smoke test (`e2e/smoke/authenticated/` behind a login) and,
+like a new use-case, an entry in the manifest
+([E2E Coverage](#e2e-coverage-100-target)). A display-only page, a
+single-step form or a layout change needs smoke plus unit tests (the form's
+schema), nothing more.
 
 ### The no-fake-DB rule
 
@@ -84,7 +89,12 @@ directly. Lint enforces it only under `packages/db/src`. Test that code on the
 `@nexus/db/test-db/integration` fixtures.
 
 Mocking your own **non-DB** code (a service's repositories, a logger, a
-transport) is fine. Judge those tests by the pillars.
+transport) is fine when the test still asserts an outcome.
+
+## Judging a test
+
+The criteria the `test-quality-review` and `test-grader` agents and
+`/test-maintenance` apply. Authors don't read this before writing a test.
 
 ### The four pillars
 
