@@ -19,15 +19,15 @@ Turn a draft issue (`needs-details`) into an implementation-ready one (`ready`):
 
 ## Workflow
 
-1. **Pick.** If an issue number was given, use it (pre-fetched above — don't re-fetch). Otherwise show the needs-details list and ask which to groom; more than one is fine.
+1. **Pick.** If an issue number was given, use the pre-fetched issue; don't re-fetch it. Otherwise show the needs-details list and ask which to groom; more than one is fine.
 
-2. **Spawn & summarize.** Per issue, in one block: spawn a `groom-research` agent in the background with its full task — the issue body, all comments verbatim, the commit the refs were written against if a comment names one, and the report format from step 4 — and run `ToolSearch select:SendMessage` (needed for follow-ups). Multiple issues get their researchers in the same block; they run concurrently. Then briefly summarize: what the draft wants, what the comments add, which open questions look like real forks.
+2. **Spawn & summarize.** In one block: spawn one background `groom-research` agent per issue and run `ToolSearch select:SendMessage` (for follow-ups). Give each agent the issue body, all comments verbatim, the commit the refs were written against if a comment names one, and the report format from step 4. Then briefly summarize: what the draft wants, what the comments add, which open questions look like real forks.
 
-3. **Fill the research window.** The researcher takes minutes; use them:
-    - Batch-fetch every issue and PR the body or comments reference: `gh issue view <m> --json state,title` — closed siblings change what this issue still owns.
+3. **Fill the research window** while the researcher runs:
+    - Batch-fetch every issue and PR the body or comments reference: `gh issue view <m> --json state,title`. Closed siblings change what this issue still owns.
     - Check for overlaps: `gh issue list --search "<keywords>" --state open`.
     - Read `docs/ai/github-workflow.md` if you haven't this session (labels, relationship commands).
-    - Grab numeric comment ids for step 6's cleanup: `gh api repos/{owner}/{repo}/issues/<n>/comments --jq '.[] | {id, user: .user.login}'`.
+    - Get numeric comment ids for step 6: `gh api repos/{owner}/{repo}/issues/<n>/comments --jq '.[] | {id, user: .user.login}'`.
 
 4. **Judge the research.** The report must contain:
     - **Claim audit** — every body/comment claim it relied on, each with a verdict: confirmed (current file:line), moved, obsolete (what changed it), or unverified.
@@ -36,13 +36,13 @@ Turn a draft issue (`needs-details`) into an implementation-ready one (`ready`):
     - **Draft ingredients** — candidate acceptance criteria (each testable, each traceable to evidence) and candidate out-of-scope items.
     - **Declared skips** — what it didn't check and why that's safe.
 
-    Judge before drafting: every criterion candidate has evidence attached, obsolete claims are dropped rather than paraphrased, decisions are genuine forks. Gaps get a targeted follow-up to the same researcher via SendMessage — never respawn (respawning loses its context and re-bills the reading).
+    Before drafting, check: every criterion candidate has evidence attached, obsolete claims are dropped rather than paraphrased, decisions are genuine forks. Send gaps to the same researcher as a targeted follow-up via SendMessage; never respawn (it loses its context).
 
-5. **Decide.** Put the real forks to the user in one AskUserQuestion round, your lean listed first. If the user isn't reachable (autonomous run), take the researched lean and state the decision and its rationale in the body.
+5. **Decide.** Put the real forks to the user in one AskUserQuestion round, your lean listed first. In an autonomous run (user unreachable), take the researched lean and state the decision and its rationale in the body.
 
-6. **Rewrite & apply.** Draft the new body in the task-template shape — `## Description` (what and why, decisions inline with their rationale), `## Acceptance Criteria` (testable checkboxes), `## Out of Scope`. The body must stand alone: `/work`'s explorer reads it without the comments. Fold in only what survives from the comments — verified refs, the reasoning behind decisions; drop what's stale or delegated to other issues. Present per issue: the new body, label changes, comments to delete. On approval (in an autonomous run, step 5's decision rule already applies — proceed and report):
+6. **Rewrite & apply.** Draft the new body in the task-template shape: `## Description` (what and why, decisions inline with their rationale), `## Acceptance Criteria` (testable checkboxes), `## Out of Scope`. The body must stand alone: `/work`'s explorer reads it without the comments. Fold in only what survives from the comments (verified refs, the reasoning behind decisions). Drop what's stale or delegated to other issues. Present per issue: the new body, label changes, comments to delete. On approval (in an autonomous run, proceed and report):
     - `gh issue edit <n> --body-file <scratchpad file>`
-    - `gh issue edit <n> --remove-label needs-details --add-label ready` — suggest a `priority: *` label if none is set.
-    - Delete investigation comments the rewrite folded in or obsoleted: `gh api -X DELETE repos/{owner}/{repo}/issues/comments/<numeric-id>`. A groomed issue carries one source of truth, not a body plus a stale comment disputing it.
+    - `gh issue edit <n> --remove-label needs-details --add-label ready`. Suggest a `priority: *` label if none is set.
+    - Delete investigation comments the rewrite folded in or obsoleted: `gh api -X DELETE repos/{owner}/{repo}/issues/comments/<numeric-id>`.
 
-7. **Follow-ups.** Work discovered but out of scope becomes new draft issues (`needs-details`), created only with user approval and linked per `docs/ai/github-workflow.md`. Close with one line per issue: what changed, decisions made, link.
+7. **Follow-ups.** Turn out-of-scope discoveries into new draft issues (`needs-details`), created only with user approval and linked per `docs/ai/github-workflow.md`. Close with one line per issue: what changed, decisions made, link.
