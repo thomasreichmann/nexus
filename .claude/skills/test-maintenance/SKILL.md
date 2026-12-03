@@ -28,9 +28,10 @@ headline it.
 
 ## Rules
 
-- **Read first:** the "Writing a test" section of `docs/conventions/testing.md`.
-  It defines the levels, the no-fake-DB rule, the four pillars, the quadrants
-  and the smells. This skill applies them and never restates them.
+- **Read first:** the "Writing a test" and "Judging a test" sections of
+  `docs/conventions/testing.md`. They define the levels, the no-fake-DB rule,
+  the four pillars, the quadrants and the smells. This skill applies them and
+  never restates them.
 - **The user picks the area.** Never choose one unprompted, not even the one
   passed as an argument, until the user has seen the survey. The conversation
   stays in this main thread: subagents do analysis only and never ask the

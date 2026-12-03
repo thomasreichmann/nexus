@@ -9,13 +9,7 @@ agent: refresh-agent
 
 # Refresh Issue Command
 
-This command verifies whether a previously groomed issue is still accurate after time has passed or blockers have been completed. It helps ensure issues stay aligned with the actual codebase state before work begins.
-
-**Use cases:**
-
-- Before starting work on an older `ready` issue
-- After blockers are completed (infrastructure now exists that the issue referenced)
-- Periodic backlog hygiene
+Verify that a `ready` issue still matches the codebase, and update it if not. This is verification, not re-grooming: suggest `/groom` for major rework.
 
 ## Dynamic Context
 
@@ -28,104 +22,82 @@ This command verifies whether a previously groomed issue is still accurate after
 
 ## Instructions
 
+Never change an issue without user approval. When in doubt whether an issue is still fresh, flag it for review.
+
 ### Step 1: Select Issue
 
-If an issue number was provided above (not empty):
+If an issue number was provided above, check that it has the `ready` label, then go to Step 2. If it lacks the label, reply:
 
-- Verify it has the `ready` label
-- If not, inform the user that this command is for refreshing `ready` issues
-- Suggest `/groom` for issues that need initial grooming
-- Skip to Step 2 with that issue number
+```
+This command is for refreshing `ready` issues.
+
+Issue #X has label: [current labels]
+
+Would you like to:
+1. Run /groom to groom this issue first
+2. Choose a different issue
+```
 
 If no issue number was provided:
 
-1. Fetch issues with `ready` label:
+1. Fetch the `ready` issues, oldest first:
 
     ```bash
     gh issue list --label ready --json number,title,labels,updatedAt --limit 20 | \
       jq 'sort_by(.updatedAt)'
     ```
 
-2. If no issues found, inform the user and exit.
+2. If there are none, reply with this and exit:
 
-3. Present the issues and ask the user to select one:
-    - Show oldest issues first (more likely to be stale)
-    - Each option should include last updated date
-    - Include "(oldest)" marker for the oldest issue
+    ```
+    No issues with the `ready` label found.
+
+    You can:
+    - Run /groom to prepare draft issues
+    - Check if issues exist with: gh issue list --limit 20
+    ```
+
+3. Ask the user to select one. List oldest first, show each issue's last updated date, and mark the oldest "(oldest)".
 
 ### Step 2: Research Phase (REQUIRED)
 
-This phase gathers information about the issue and compares it to the current codebase state.
+Complete this phase before presenting any findings.
 
-1. **Fetch full issue details and comments:**
+1. Fetch the issue and its comments:
 
     ```bash
     gh issue view <number> --json number,title,body,labels,createdAt,updatedAt
     gh issue view <number> --comments
     ```
 
-2. **Parse issue structure:**
-    - Description: What needs to be done
-    - Acceptance Criteria: The definition of done
-    - Out of Scope: What to explicitly avoid
+2. Parse the Description, Acceptance Criteria and Out of Scope.
 
-3. **Identify referenced elements** in the issue:
-    - File paths mentioned
-    - API endpoints or routes
-    - Component names
-    - Function/method names
-    - Database tables or columns
-    - Environment variables
-    - External dependencies or packages
+3. List what the issue references: file paths, API endpoints or routes, component names, function/method names, database tables or columns, environment variables, external dependencies or packages.
 
-4. **Check blocker status:**
-    - Look for "blocked by #X" or "depends on #X" references in the body or comments
-    - For each blocker, check if it's closed:
+4. Find "blocked by #X" or "depends on #X" references in the body or comments. Check whether each blocker is closed:
 
     ```bash
     gh issue view <blocker-number> --json state,title
     ```
 
-5. **Compare issue expectations vs codebase reality:**
-
-    Use Glob, Grep, and Read tools to verify:
+5. With Glob, Grep and Read, verify that:
     - Referenced files still exist at the expected paths
     - APIs/patterns mentioned in the issue still apply
-    - Any prerequisites mentioned have been implemented
-    - Any new patterns or conventions that should be considered
+    - Prerequisites mentioned have been implemented
+    - No newer pattern or convention needs to be considered
 
 ### Step 3: Analysis Phase
 
-Based on research, identify staleness in these categories:
+Sort what is stale into these categories:
 
-**1. Completed Prerequisites:**
-
-- Blockers that are now closed
-- Infrastructure that now exists
-- Features that have been implemented
-
-**2. Outdated References:**
-
-- File paths that have changed or no longer exist
-- API endpoints that have been modified
-- Components that have been renamed or refactored
-- Patterns that have been superseded
-
-**3. Changed Context:**
-
-- New patterns or conventions that should be followed
-- Related features that have been added
-- Dependencies that have been updated
-
-**4. Acceptance Criteria Changes:**
-
-- Criteria that are now automatically satisfied
-- Criteria that need adjustment based on new reality
-- Criteria that are no longer relevant
+1. **Completed Prerequisites:** blockers now closed; infrastructure or features that now exist.
+2. **Outdated References:** file paths changed or gone; API endpoints modified; components renamed or refactored; patterns superseded.
+3. **Changed Context:** new patterns or conventions to follow; related features added; dependencies updated.
+4. **Acceptance Criteria Changes:** criteria now automatically satisfied, needing adjustment, or no longer relevant.
 
 ### Step 4: Present Findings
 
-Present findings to the user organized by category:
+Present findings to the user by category:
 
 ```markdown
 ## Issue Freshness Analysis: #<number> - <title>
@@ -161,6 +133,8 @@ Present findings to the user organized by category:
 [List specific changes to make to the issue]
 ```
 
+If a referenced blocker is still open, put that prominently in the findings, note that some criteria may not be verifiable until it closes, and suggest waiting or working on the blocker first.
+
 If no staleness detected:
 
 ```markdown
@@ -180,7 +154,7 @@ No updates needed.
 
 ### Step 5: User Decision
 
-Ask the user to choose from these options:
+Ask the user to choose:
 
 - **Apply updates**: Edit the issue with proposed changes (only if updates recommended)
 - **Mark for re-grooming**: Send back to `needs-details` for more significant rework
@@ -188,13 +162,11 @@ Ask the user to choose from these options:
 
 ### Step 6: Apply Updates (if approved)
 
-**If "Apply updates":**
+**If "Apply updates":** update only the stale sections of the body and preserve the rest:
 
-- Update the issue body:
-
-    ```bash
-    gh issue edit <number> --body "<updated body>"
-    ```
+```bash
+gh issue edit <number> --body "<updated body>"
+```
 
 **If "Mark for re-grooming":**
 
@@ -204,7 +176,7 @@ Ask the user to choose from these options:
     gh issue edit <number> --remove-label ready --add-label needs-details
     ```
 
-2. Record why in the body, not a comment (see "Updating Issues" in `docs/ai/github-workflow.md`): correct or remove the stale claims the analysis found and turn what's unresolved into open questions, so the next groomer reads one current document:
+2. Record why in the body, not a comment (see "Updating Issues" in `docs/ai/github-workflow.md`). Correct or remove the stale claims the analysis found and turn what's unresolved into open questions:
 
     ```bash
     gh issue edit <number> --body-file <scratchpad file>
@@ -212,53 +184,9 @@ Ask the user to choose from these options:
 
 ### Step 7: Summary
 
-Provide a summary including:
+Report:
 
 - Issue number and title
 - Freshness assessment (Fresh / Updated / Sent for re-grooming)
 - Key changes made (if any)
 - Link to the issue
-
-## Edge Cases
-
-### Issue Not Ready
-
-If the selected issue doesn't have `ready` label:
-
-```
-This command is for refreshing `ready` issues.
-
-Issue #X has label: [current labels]
-
-Would you like to:
-1. Run /groom to groom this issue first
-2. Choose a different issue
-```
-
-### No Ready Issues
-
-If no `ready` issues exist:
-
-```
-No issues with the `ready` label found.
-
-You can:
-- Run /groom to prepare draft issues
-- Check if issues exist with: gh issue list --limit 20
-```
-
-### Blockers Still Open
-
-If the issue references blockers that are still open:
-
-- Include this prominently in findings
-- Note that some criteria may not be verifiable until blockers close
-- Suggest waiting or working on blockers first
-
-## Notes
-
-- ALWAYS complete the research phase before presenting findings
-- Do NOT make changes without user approval
-- Preserve existing issue content - only update stale sections
-- Be conservative with "still fresh" assessments - when in doubt, flag for review
-- The goal is verification, not re-grooming. Suggest `/groom` for major rework

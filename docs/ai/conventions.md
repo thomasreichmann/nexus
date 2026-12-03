@@ -1,7 +1,7 @@
 ---
 title: Code Conventions
 created: 2025-12-29
-updated: 2026-10-20
+updated: 2026-12-03
 status: active
 tags:
     - ai
@@ -19,20 +19,18 @@ Terse reference for AI agents. Detailed examples with code: [[../conventions/nam
 
 ## File Naming
 
-| Type       | Convention                | Example               |
-| ---------- | ------------------------- | --------------------- |
-| Components | `PascalCase.tsx`          | `FileUploader.tsx`    |
-| Utilities  | `camelCase.ts`            | `formatBytes.ts`      |
-| Hooks      | `useCamelCase.ts`         | `useFileUpload.ts`    |
-| Tests      | `*.test.ts` / `*.spec.ts` | `formatBytes.test.ts` |
+- Components: `PascalCase.tsx` (`FileUploader.tsx`)
+- Utilities: `camelCase.ts` (`formatBytes.ts`)
+- Hooks: `useCamelCase.ts` (`useFileUpload.ts`)
+- Tests: `*.test.ts` / `*.spec.ts` (`formatBytes.test.ts`)
 
 ## Library (`apps/web/lib/`) Organization
 
 - **Domain folders**: `lib/auth/*`, `lib/env/*`, `lib/trpc/*`, `lib/storage/*`
-- **Concept modules**: one cohesive concept per file (not one function per file)
-- **Client/server**: `lib/auth/client.ts` vs `lib/auth/server.ts` when needed
-- **Promotion rule**: keep helpers local until reused, then promote to `lib/<domain>/`
-- **Namespace exports**: multi-operation modules use structured namespace objects (see `lib/storage/` as canonical example)
+- **Concept modules**: one cohesive concept per file, not one function per file
+- **Client/server**: split into `client.ts` and `server.ts` when needed (`lib/auth/`)
+- **Promotion**: keep helpers local until reused, then move them to `lib/<domain>/`
+- **Namespace exports**: multi-operation modules export one namespace object (canonical: `lib/storage/`)
 
 ## Naming Rules
 
@@ -44,7 +42,7 @@ Terse reference for AI agents. Detailed examples with code: [[../conventions/nam
 
 ## Component Structure
 
-- Use `function` declarations (not `const` arrows) for components — enables hoisting
+- Use `function` declarations (not `const` arrows) for components
 - Main export first, helper components below
 - Split large components into section files when needed
 
@@ -57,113 +55,53 @@ Terse reference for AI agents. Detailed examples with code: [[../conventions/nam
 
 ## Error Handling
 
-| Layer           | Tool                             |
-| --------------- | -------------------------------- |
-| tRPC errors     | Global error link → Sonner toast |
-| Route errors    | `error.tsx` / `global-error.tsx` |
-| Form validation | TanStack Form + Zod (inline)     |
-| Form submission | Custom `onError` → toast         |
-
-- Domain errors set user-facing messages; codes mapped in the error link's `domainErrorMessages` (currently `NOT_FOUND`) get fixed copy instead; `INTERNAL_SERVER_ERROR` always uses a generic fallback
-- A server message that isn't prose (serialized object/array, stack trace) is discarded before it reaches the toast and falls back like an empty one (#400)
-- Configure per-mutation with `toastContext(...)` from `@/lib/trpc/error-link` — `{ errorMessage }` replaces only the generic fallback, `{ skipToast: true }` suppresses the toast (never build the context literal by hand)
-- Full details: [[../conventions/error-handling|Error Handling]]
+- tRPC errors: global error link → Sonner toast
+- Route errors: `error.tsx` / `global-error.tsx`
+- Form validation: TanStack Form + Zod, inline
+- Form submission: custom `onError` → toast
+- Domain errors set user-facing messages. The error link replaces codes mapped in `domainErrorMessages`, `INTERNAL_SERVER_ERROR` and non-prose messages with fixed or generic copy
+- Configure a mutation's toast only with `toastContext(...)` from `@/lib/trpc/error-link`: `{ errorMessage }` replaces the generic fallback, `{ skipToast: true }` suppresses the toast. Never build the context literal by hand
 
 ## Testing
 
-- **Before writing or reviewing a test:** read [[../conventions/testing#Writing a test|Writing a test]]: the workflow, which level, the no-fake-DB rule, Khorikov's four pillars, code quadrants, smells
-- Workflow: code → `pnpm cov:touched` → decide quadrant and level → write → break the behaviour and watch the test go red (say what you broke in the PR) → `pnpm mutate`
-- Public pages: smoke test in `e2e/smoke/` using `setupConsoleErrorTracking`
-- Authenticated pages: smoke test in `e2e/smoke/authenticated/` using `authenticated` fixture (supports `userRole`)
-- Auth E2E tests use `storageState` pattern via Playwright `setup` project
-- Unit tests: domain logic, algorithms, input-decided branches; for presentational components, unit-test the logic you extract and leave rendering to smoke/e2e
-- Repository/query code: real-DB `*.integration.test.ts` next to the code, on the fixtures from `@nexus/db/test-db/integration` (`db`, `user`, `createUser`); never a mocked DB. Run with `pnpm test:integration` (dev DB) or `pnpm test:integration:fresh` (throwaway Postgres)
-- Test commands: `pnpm -F web test`, `test:e2e:smoke`, `test:e2e:admin`, `test:e2e`
-- Coverage: `pnpm coverage` (all tiers merged, every source file counted); a report, not a gate
-- After coding, before deciding which tests to add: `pnpm cov:touched` (coverage of the files you changed, worst first; `--risk` for churn × coverage)
-- After writing the tests: `pnpm mutate` (mutation testing of the files you changed, all tiers, throwaway Postgres). Each surviving mutant is a change no test noticed; kill it with a test or judge it equivalent. A report, not a gate
-- Full details: [[../conventions/testing|Testing]]
+- Before writing a test, read [[../conventions/testing#Writing a test|Writing a test]]. Tiers and commands: `apps/web/CLAUDE.md`
+- Every new page gets a smoke test: public pages in `e2e/smoke/` with `setupConsoleErrorTracking`, authenticated pages in `e2e/smoke/authenticated/` with the `authenticated` fixture (`userRole`)
+- Repository/query code: a real-DB `*.integration.test.ts` next to the code, never a mocked DB
 
 ## Layout / Responsive Safety
 
-Learned from #311: one long unbreakable filename pushed `/dashboard` and
-`/dashboard/files` to ~3x the viewport width on mobile — the empty account
-looked perfect, so it shipped.
+For wide content: filenames, tables, charts, user text (#311).
 
-- **Flex/grid children that hold potentially-wide content (filenames, tables,
-  charts, user text) need `min-w-0`.** Both default to `min-width: auto`, so
-  the child refuses to shrink below its content and drags the whole layout
-  past the viewport. This silently defeats any `overflow-x-auto` wrapper
-  below it — the wrapper can never engage.
-- **User-supplied filenames render through `MiddleTruncateName`**
-  (`components/dashboard/MiddleTruncateName.tsx`), never `truncate` —
-  end-truncation makes burst siblings (`_MG_4501.CR2` vs `_MG_4524.CR2`)
-  indistinguishable and hides the extension. The component middle-truncates
-  (grapheme-safe, JS-measured) and keeps the full name in the DOM for screen
-  readers, tooltips, and e2e locators.
-- **`truncate` only works inside a width-constrained ancestor.** In an
-  auto-layout table the column just grows to the full string; constrain the
-  cell (`w-full max-w-0` for a greedy truncating column, or `table-fixed`).
-  Same trap in flex/grid without `min-w-0` up the chain.
-- **Prefer contained scroll over shell-level `overflow-hidden`.** An
-  `overflow-hidden` shell turns overflow into invisible clipping (and makes
-  `document.scrollWidth` lie), so the failure reads as "the frontend is
-  broken" instead of "this table scrolls".
-- Wide-content layouts are data-dependent: verify against
-  `seedAdversarialLibrary` at a ≤390px viewport, not an empty account.
+- Put `min-w-0` on every flex/grid child that holds wide content. Without it
+  the child cannot shrink, and no `overflow-x-auto` wrapper below it engages.
+- Render user-supplied filenames through `MiddleTruncateName`
+  (`components/dashboard/MiddleTruncateName.tsx`), never `truncate`.
+- `truncate` needs a width-constrained ancestor: in a table, `w-full max-w-0`
+  on the cell or `table-fixed`; in flex/grid, `min-w-0` up the chain.
+- Scroll the wide element (`overflow-x-auto`). No shell-level
+  `overflow-hidden`: it hides overflow as clipping.
+- Verify against `seedAdversarialLibrary` at a ≤390px viewport, never an
+  empty account (exemplar: `e2e/smoke/authenticated/mobile-overflow.spec.ts`).
 
 ## Server Architecture
 
-| Layer          | Location                        | Responsibility                       |
-| -------------- | ------------------------------- | ------------------------------------ |
-| **Repository** | `packages/db/src/repositories/` | Pure data access via factory pattern |
-| **Service**    | `server/services/`              | Business logic, domain errors        |
-| **tRPC**       | `server/trpc/routers/`          | Input validation, thin delegation    |
+- **Repository** (`packages/db/src/repositories/`): pure data access via factory pattern
+- **Service** (`server/services/`): business logic, domain errors
+- **tRPC** (`server/trpc/routers/`): input validation, thin delegation
 
-See [[../guides/server-architecture|Server Architecture Guide]] for the full layered pattern.
+Full pattern: [[../guides/server-architecture|Server Architecture Guide]].
 
 ## Auth Enforcement
 
-- `apps/web/proxy.ts` guards `/dashboard/*` with an **optimistic** cookie-presence check (no DB hit) — a UX layer only. It redirects signed-out users to `/sign-in?redirect=<path>` and signed-in users away from the auth pages.
-- The proxy is **not** real protection: a forged cookie gets past it, sees an empty shell, and 401s. Real enforcement is tRPC's `protectedProcedure`.
-- Any dashboard page that fetches data in a **server component** must do its own `auth.api.getSession` check (precedent: `app/(dashboard)/dashboard/admin/layout.tsx`) — the proxy does not cover it.
+- `apps/web/proxy.ts` guards `/dashboard/*` with an optimistic cookie-presence check (no DB hit). It redirects signed-out users to `/sign-in?redirect=<path>` and signed-in users away from the auth pages. It is UX only: a forged cookie gets past it
+- Real enforcement is tRPC's `protectedProcedure`
+- A dashboard page that fetches data in a server component must run its own `auth.api.getSession` check (precedent: `app/(dashboard)/dashboard/admin/layout.tsx`)
 
 ## DB Migrations (Expand/Contract)
 
-Learned from #417: a PR dropped `files.storage_tier` and shipped the worker
-code that stopped reading it — in the same merge. `post-merge.yml` migrated
-dev and prod within ~1 minute, while the worker bundle (then a manual deploy)
-still SELECTed the dropped column for another ~7 minutes on prod.
-
-- **Every migration must be compatible with the bundle deployed both before
-  and after its merge.** Migrations are the fastest deploy plane (dev + prod
-  within ~1 minute of merge); Vercel and the worker deploy follow later.
-- **Code never goes live on prod before its migration** (#556). The prod
-  worker deploy needs `migrate-prod`, and the web app's production promotion
-  waits on it through a Vercel Deployment Check (`apps/web/README.md` →
-  Deployment). So a schema
-  change and the code that reads it ship in one PR. If the prod migration
-  fails, prod stays on the previous deployment; recovery is a re-run, after
-  which the staged deployment promotes itself
-  ([[../infra/prod-db-locks|Prod DB Locks]]).
-- **Destructive DDL ships alone** (`DROP TABLE`/`DROP COLUMN`, `RENAME`,
-  `SET DATA TYPE`): first merge the code that stops referencing the object
-  and wait until it is fully deployed on every plane (web + worker), then
-  merge the migration in its own PR.
-- The same sequencing applies to infra rails: don't remove the old path
-  (webhook route, queue, schedule) in the same merge that requires the new
-  one — provision the new path first, remove the old one in a follow-up.
-- `pr-check.yml` fails on destructive DDL unless the PR carries the
-  `migration:destructive` label — the author's acknowledgment that every
-  consumer is already deployed without references.
-- **A migration waits at most 3 s for a lock** (#555). `db:migrate` is our
-  own script (`packages/db/src/scripts/migrate.ts`), not
-  `drizzle-kit migrate`. It gives up on a held lock, rolls back every pending
-  migration (they share one transaction), and retries after 10, 30 and 60 s. #550's
-  `ALTER TABLE files` waited 2 minutes behind a stranded session instead,
-  and every read of `files` waited behind it. A lock that outlasts the
-  retries fails post-merge and posts to Discord:
-  [[../infra/prod-db-locks|Prod DB Locks]].
+Before writing a migration or changing the schema, read
+`packages/db/CLAUDE.md`: expand/contract ordering, the
+`migration:destructive` label, `pnpm -F db db:migrate`.
 
 ## Issue-Driven Development
 

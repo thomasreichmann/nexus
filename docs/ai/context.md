@@ -1,7 +1,7 @@
 ---
 title: Project Context
 created: 2025-12-29
-updated: 2026-08-22
+updated: 2026-12-03
 status: active
 tags:
     - ai
@@ -15,94 +15,55 @@ ai_summary: 'Deep background on project goals, architecture, and business logic'
 
 # Project Context
 
-Terse background for AI agents. See also CLAUDE.md for quick reference.
+Background the root `CLAUDE.md` doesn't cover.
 
-## What is Nexus?
+## Users & Scope
 
-A **deep storage solution** using AWS S3 cold/archival tiers. Users upload files for long-term, cost-effective storage — retrieval takes hours, not seconds. "Cloud storage for archival."
-
-## Problem & Users
-
-- Cloud storage is expensive at scale; archival storage is cheap but complex
-- Target: photographers, video creators, small businesses with compliance/archival needs
-
-## Business Model
-
-Subscription-based pricing, tiers based on storage amount.
+- Users: photographers, video creators, small businesses with archival needs.
+- Revenue: Stripe subscriptions tiered by storage (`packages/db/src/plans.ts`).
+- Not built, by decision: mobile app, teams, developer API, advanced search, automation rules.
+- Principles: keep it simple, keep components swappable, solve today's problems, security first.
 
 ## Technical Stack
 
-| Component      | Choice                            |
-| -------------- | --------------------------------- |
-| Frontend + API | Next.js 16 (App Router, RSC)      |
-| Database       | Supabase (PostgreSQL via Drizzle) |
-| Auth           | BetterAuth (Drizzle adapter)      |
-| Storage        | AWS S3 (Glacier-first)            |
-| Payments       | Stripe subscriptions              |
-| Deployment     | Vercel                            |
-| Monorepo       | pnpm + Turborepo                  |
-| IaC            | Terraform                         |
-| Styling        | Tailwind CSS                      |
-| API Layer      | tRPC v11                          |
-| Data Fetching  | TanStack Query v5 (via tRPC)      |
-| Forms          | TanStack Form + Zod               |
-| UI Components  | shadcn/ui + Lucide icons          |
-| Testing        | Vitest + Playwright               |
+- **Web:** Next.js 16 (App Router, RSC), React 19, tRPC v11, TanStack Query v5, TanStack Form, Zod v4.
+- **UI:** Tailwind CSS v4, shadcn/ui, Lucide icons.
+- **Data:** PostgreSQL on Supabase through Drizzle. BetterAuth (Drizzle adapter). Stripe subscriptions.
+- **AWS (Terraform):** S3 with a lifecycle rule to Glacier Deep Archive. `apps/worker` Lambdas run SQS jobs and a 15-minute poll.
+- **Tooling:** pnpm + Turborepo, Vitest + Playwright, deployed on Vercel.
 
 ## Data Model
 
-```
-User { id, email, subscription (stripe), files[] }
-File { id, user_id, name, size, mime_type, s3_key, retrieval_status }
-```
+Tables, in `packages/db/src/schema/`:
 
-**S3 owns object state.** The DB records intent and actions — what we did,
+- `auth.ts`: `user`, `session`, `account`, `verification`
+- `storage.ts`: `upload_batches`, `files`, `storage_usage`, `retrievals`, `retrieval_requests`, `retrieval_request_items`, `retrieval_artifacts`
+- One table each: `subscriptions`, `invites`, `background_jobs` (`jobs.ts`), `webhook_events` (`webhooks.ts`); `shares.ts` has `shares` and `share_files`
+
+A file belongs to a user and, optionally, an upload batch (one shoot). A retrieval request has one `retrievals` row per file. A multi-file request is delivered as zip `retrieval_artifacts`.
+
+**S3 owns object state.** The DB records intent and actions: what we did,
 when, under what policy. Object state is read from S3 at the moment it
-matters. Nothing in the DB claims to know what S3 did.
+matters. Nothing in the DB claims to know what S3 did (#416).
 
-In practice: storage class comes from a `HeadObject` on download and retrieve
-(`interpretObjectState`), never from a column; the file list's cold marker is
-a guess derived from the lifecycle policy and openly labelled one
-(`isProbablyCold`); storage metrics belong to CloudWatch `BucketSizeBytes`.
-A `files.storage_tier` column existed until #416 and drifted the moment its
-invalidation path failed — a column mirroring S3 is unreliable by
-construction, and a column definition has no way to say "probably".
+- There is no `files.storage_tier` column. Storage class comes from a
+  `HeadObject` on download and retrieve (`interpretObjectState`). Never add
+  a column that mirrors S3.
+- There is no S3 event webhook. The worker's poll observes restore completion.
+- The file list's cold marker is a guess from the lifecycle policy
+  (`isProbablyCold`). Never use it to decide whether to restore.
+- Storage metrics belong to CloudWatch `BucketSizeBytes`.
 
 ## Key Flows
 
-**Upload:** User selects files → tRPC initiates chunked upload → S3 (Glacier) → metadata saved → visible in dashboard.
+**Upload:** the client gets a presigned PUT per file (multipart from 100 MB) and uploads straight to S3 → `confirmUpload` marks the file `available` → the worker generates a thumbnail → the lifecycle rule moves objects over 128 KB to Deep Archive, usually within 48 hours.
 
-**Retrieval:** User requests a restore → the request path writes a retrieval row per file and publishes `initiate-restore` → the worker `HeadObject`s each one to decide warm vs cold and calls `RestoreObject` on the cold ones (Bulk tier by default, ~48 hours) → the 15-minute poll observes completion, skipping rows that are still inside their tier's horizon → presigned download URL → time-limited access.
+**Retrieval:** the request path writes a `retrievals` row per file and publishes `initiate-restore` → the worker `HeadObject`s each object and calls `RestoreObject` on the cold ones (Bulk tier by default, up to 48 hours) → the 15-minute poll observes completion, skipping rows still inside their tier's horizon → a single file downloads through a time-limited presigned URL; a multi-file request is built into zips.
 
 ## File Locations
 
-| Concern            | Location                        |
-| ------------------ | ------------------------------- |
-| Pages/Routes       | `apps/web/app/`                 |
-| UI Components      | `apps/web/components/ui/`       |
-| Feature Components | `apps/web/components/features/` |
-| tRPC Router        | `apps/web/server/trpc/`         |
-| Database Schema    | `packages/db/src/schema/`       |
-| Auth               | `apps/web/lib/auth.ts`          |
-| S3 Operations      | `apps/web/lib/storage/`         |
-| Environment        | `apps/web/lib/env/`             |
-| Infrastructure     | `infra/terraform/`              |
-| Documentation      | `docs/`                         |
-
-## Current Phase
-
-**POC Complete → MVP Development.** Core features only — no mobile, teams, dev API, advanced search, or automation rules.
-
-## Key Constraints
-
-1. Keep it simple — "poster project" mentality
-2. Build for flexibility — all components swappable
-3. Don't over-engineer — solve today's problems
-4. Security first — user data is sensitive
-
-## Environment Variables
-
-Managed via Vercel (`pnpm env:pull`). Type-safe access via `@/lib/env` (Zod validation).
+- Web app, under `apps/web/`: pages in `app/`, shared components in `components/ui/`, feature components in `components/<area>/`, tRPC routers in `server/trpc/routers/`, services in `server/services/`, auth in `lib/auth/`, S3 in `lib/storage/`, env in `lib/env/`.
+- Elsewhere: schema in `packages/db/src/schema/`, worker in `apps/worker/src/`, infrastructure in `infra/terraform/`.
 
 ## Related
 

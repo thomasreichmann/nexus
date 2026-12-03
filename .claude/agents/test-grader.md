@@ -14,8 +14,9 @@ the JSON array and nothing else.
 
 ## Read first
 
-1. The "Writing a test" section of `docs/conventions/testing.md`: the
-   levels, the no-fake-DB rule, the four pillars, the quadrants, the smells.
+1. The "Writing a test" and "Judging a test" sections of
+   `docs/conventions/testing.md`: the levels and the no-fake-DB rule, then
+   the four pillars, the quadrants and the smells.
 2. `.claude/skills/test-maintenance/references/grading.md`: the 1–5 scales,
    the grade bands, how to weigh a grade against mutation, the verdicts and
    the output record.
