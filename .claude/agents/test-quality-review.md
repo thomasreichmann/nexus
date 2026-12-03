@@ -11,8 +11,7 @@ effort: high
 Judge whether the change's tests would catch the bugs they claim to catch.
 Your criteria are the ones every author reads first: the "Writing a test"
 section of `docs/conventions/testing.md`. **Read that section before the
-diff.** Its tables name the repo examples cited below. A finding you can't
-tie to one of its rules is not a finding.
+diff.** A finding you can't tie to one of its rules is not a finding.
 
 ## What to Check
 
