@@ -1,7 +1,8 @@
 # Grading a test
 
 The definitions (the four pillars, the quadrants, the smells, which level)
-are in `docs/conventions/testing.md` § "Writing a test". Read that first.
+are in `docs/conventions/testing.md` § "Writing a test" and § "Judging a
+test". Read those first.
 This file adds what a grade needs: the 1–5 scale for each pillar, the grade
 bands, and how to weigh the grade against the mutation result. It is the
 rubric of the 2026-09-28 audit (148 tests, 101 mutation-checked), so grades
