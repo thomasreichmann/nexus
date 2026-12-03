@@ -72,7 +72,7 @@ pnpm -F web test:e2e           # full Playwright suite
 pnpm -F web e2e:coverage --check  # coverage gate — run after adding a page or test
 ```
 
-E2E tests run against a production build on an ephemeral port, so they coexist with `pnpm dev`. Tier selection and test-data conventions: [`docs/guides/e2e-testing-guidelines.md`](../../docs/guides/e2e-testing-guidelines.md).
+E2E tests run against a production build on an ephemeral port, so they coexist with `pnpm dev`. Tier selection: [`CLAUDE.md`](CLAUDE.md). Test levels and test-data conventions: [`docs/conventions/testing.md`](../../docs/conventions/testing.md).
 
 ## Deployment
 
