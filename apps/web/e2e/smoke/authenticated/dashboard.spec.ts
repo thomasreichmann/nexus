@@ -9,9 +9,11 @@ test.describe('Dashboard Pages', () => {
         async ({ page, consoleErrors }) => {
             await page.goto('/dashboard');
 
-            // Heading includes user name only when authenticated
+            // Heading includes user name only when authenticated. The run's
+            // user signed up minutes ago, so it must not be welcomed "back"
+            // (#412).
             await expect(
-                page.getByRole('heading', { name: /welcome back, .+/i })
+                page.getByRole('heading', { name: /^welcome, .+/i })
             ).toBeVisible();
             await expect(page.getByText('Storage Usage')).toBeVisible();
             await expect(page.getByText('Storage by Type')).toBeVisible();

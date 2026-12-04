@@ -25,6 +25,7 @@ import {
     formatRelativeTimeCompact,
 } from '@/lib/format';
 import { getLivePollOptionsWhile } from '@/lib/trpc/polling';
+import { getDashboardGreeting } from '@/components/dashboard/greeting';
 import { MiddleTruncateName } from '@/components/dashboard/MiddleTruncateName';
 import { StatusDot } from '@/components/dashboard/file-browser/StatusDot';
 import {
@@ -92,8 +93,7 @@ export default function DashboardPage() {
         <div className="mx-auto max-w-7xl space-y-8">
             <div>
                 <h1 className="text-2xl font-bold">
-                    Welcome back
-                    {session?.user?.name ? `, ${session.user.name}` : ''}
+                    {getDashboardGreeting(session?.user)}
                 </h1>
                 <p className="text-muted-foreground">
                     Overview of your storage and recent activity
