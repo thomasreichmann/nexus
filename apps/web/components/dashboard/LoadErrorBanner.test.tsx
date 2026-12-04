@@ -52,9 +52,8 @@ describe('LoadErrorBanner', () => {
     it('appears when a mounted query fails with nothing to show', async () => {
         render(page(makeClient(), <Surface queryFn={failLoad} />));
 
-        expect(await screen.findByRole('alert')).toHaveTextContent(
-            /couldn.t be loaded/i
-        );
+        const banner = await screen.findByRole('alert');
+        expect(banner.textContent).toMatch(/couldn.t be loaded/i);
     });
 
     it('stays away while a query is still loading', () => {
@@ -88,7 +87,7 @@ describe('LoadErrorBanner', () => {
         rerender(page(client, <Surface queryFn={queryFn} />));
 
         expect(client.getQueryState(USAGE_KEY)?.status).toBe('error');
-        expect(screen.getByText('3 files')).toBeInTheDocument();
+        expect(screen.queryByText('3 files')).not.toBeNull();
         expect(screen.queryByRole('alert')).toBeNull();
     });
 
@@ -116,7 +115,8 @@ describe('LoadErrorBanner', () => {
             within(banner).getByRole('button', { name: 'Try again' })
         );
 
-        expect(await screen.findByText('3 files')).toBeInTheDocument();
+        // `findByText` rejects if the data never arrives.
+        await screen.findByText('3 files');
         await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
     });
 });
