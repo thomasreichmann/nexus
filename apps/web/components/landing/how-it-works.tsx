@@ -1,11 +1,11 @@
 import { Upload, Database, Download } from 'lucide-react';
+import { MAX_FILE_SIZE_LABEL } from '@/lib/upload/limits';
 
 const steps = [
     {
         icon: Upload,
         title: 'Upload',
-        description:
-            'Drag and drop your files. Any type, any size — large files upload in parallel chunks.',
+        description: `Drag and drop your files. Any type, up to ${MAX_FILE_SIZE_LABEL} per file — large files upload in parallel chunks.`,
     },
     {
         icon: Database,
