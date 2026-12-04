@@ -137,7 +137,7 @@ test.describe('upload batches + storage quota', () => {
         async ({ page }) => {
             await page.goto('/dashboard');
             await expect(
-                page.getByRole('heading', { name: /welcome back, .+/i })
+                page.getByRole('heading', { name: /^welcome, .+/i })
             ).toBeVisible();
             await expect(page.getByText('Storage Usage')).toBeVisible();
             await page.screenshot({

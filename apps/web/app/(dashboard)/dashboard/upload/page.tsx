@@ -7,6 +7,7 @@ import {
     CardHeader,
     CardTitle,
 } from '@/components/ui/card';
+import { MAX_FILE_SIZE_LABEL } from '@/lib/upload/limits';
 
 export default function UploadPage() {
     return (
@@ -64,8 +65,9 @@ export default function UploadPage() {
                     </CardHeader>
                     <CardContent>
                         <CardDescription>
-                            Upload any file type, any size. Perfect for photos,
-                            videos, backups, and archives.
+                            Upload any file type, up to {MAX_FILE_SIZE_LABEL}{' '}
+                            per file. Perfect for photos, videos, backups, and
+                            archives.
                         </CardDescription>
                     </CardContent>
                 </Card>

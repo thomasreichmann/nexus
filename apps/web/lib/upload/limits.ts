@@ -21,6 +21,14 @@ export const MULTIPART_THRESHOLD = 100 * 1024 * 1024; // 100MB
  */
 export const MULTIPART_CHUNK_SIZE = 10 * 1024 * 1024; // 10MB
 
+/**
+ * The largest file an upload can carry, in the words the UI uses for it (#412).
+ * S3 takes at most 10,000 parts per upload, so the ceiling is 10,000 ×
+ * `MULTIPART_CHUNK_SIZE`: ~97.7 GiB, ~104.9 GB. Nothing enforces it yet, so
+ * reword this by hand when the chunk size changes.
+ */
+export const MAX_FILE_SIZE_LABEL = 'about 100 GB';
+
 /** Per-file ceiling on concurrent part PUTs within one multipart upload. */
 export const MAX_CONCURRENT_CHUNKS = 3;
 

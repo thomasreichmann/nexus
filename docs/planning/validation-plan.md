@@ -1,23 +1,21 @@
 # Validation Plan: Photographer Beta Test
 
-> **Status: not yet run. All dates below are historical.**
+> **Status: running as the Photographer Alpha since 2026-12-03. Decision
+> date: 2027-01-14.**
 >
-> This plan was locked 2026-04-19. The project then went dormant through
-> June — work and life, not a stalled test — and no tester was ever
-> onboarded. The 2026-06-09 decision date passed during that break, so it
-> is void rather than missed: no cohort existed, so no signal was
-> collected and no kill criterion was triggered.
->
+> Tester #1 was invited on 2026-12-03, which starts the six-week clock.
 > The method below (hypothesis, cohort design, cadence, signals, kill
-> criterion) still stands and carries over to the **Photographer Alpha**,
-> which is the first real validation attempt. Only the dates are dead.
-> New ones get committed when the alpha actually starts — until then,
-> treat the schedule here as a record of what was planned, not as
-> live commitments or overdue work.
+> criterion) is unchanged from the plan locked on 2026-04-19.
+>
+> The April–June 2026 dates are historical. The project went dormant
+> through June — work and life, not a stalled test — and no tester was
+> onboarded then, so the 2026-06-09 decision date is void rather than
+> missed: no cohort existed, no signal was collected and no kill
+> criterion was triggered.
 
-**Locked:** 2026-04-19 _(historical)_
-**Tester #1 onboarding target:** 2026-04-28 _(never happened)_
-**Decision date:** 2026-06-09 _(void — no test ran; see status note above)_
+**Locked:** 2026-04-19
+**Tester #1 invited:** 2026-12-03 _(original target 2026-04-28 never happened)_
+**Decision date:** 2027-01-14 _(original 2026-06-09 is void; see status note above)_
 
 ## Purpose
 
@@ -89,11 +87,13 @@ There is no fourth option of "keep building features and check again later." If 
 
 ## Decision date
 
-**Void. To be re-committed when the Photographer Alpha starts.**
+**2027-01-14** (Thursday), committed 2026-12-03.
+
+That is week 6 of the [kill criterion](#kill-criterion): six weeks after tester #1's invite on 2026-12-03. The clock starts at the invite rather than at his onboarding session, so a late signup shortens his window instead of moving the date.
+
+Still to do: tell at least one external person (a tester, a friend, a mentor) what the date is. Social commitment removes the option to slip privately.
 
 The original date was 2026-06-09, six weeks after a 2026-04-28 onboarding that never happened. It is kept here for the record, not as an outstanding commitment.
-
-The mechanism still applies to the alpha: pick the date when tester #1 is onboarded, six weeks out, and tell at least one external person (a tester, a friend, a mentor) what it is. Social commitment removes the option to slip privately.
 
 ## What this test is NOT trying to validate
 
@@ -113,4 +113,5 @@ Required before onboarding tester #1:
 - [x] Onboarding script (what you say in the first 30 minutes): `docs/planning/onboarding-script.md`
 - [x] Diagnostic interview questions written and committed: `docs/planning/diagnostic-interview-questions.md`
 - [ ] This validation plan reviewed and signed off
-- [ ] On tester #1's onboarding day: commit the decision date (six weeks out) under [Decision date](#decision-date) and tell at least one external person what it is
+- [x] Commit the decision date (six weeks out) under [Decision date](#decision-date): 2027-01-14, committed 2026-12-03
+- [ ] Tell at least one external person what the decision date is
