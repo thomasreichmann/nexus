@@ -10,8 +10,13 @@ import type { Page, Request } from '@playwright/test';
  * batched procedure in first position.
  */
 export function isTrpcRequest(url: string, procedure: string): boolean {
+    return getTrpcProcedures(url).includes(procedure);
+}
+
+/** The procedures a tRPC request URL carries, in batch order. */
+function getTrpcProcedures(url: string): string[] {
     const path = /\/api\/trpc\/([^?]+)/.exec(url);
-    return path !== null && path[1].split(',').includes(procedure);
+    return path === null ? [] : path[1].split(',');
 }
 
 /**
@@ -43,6 +48,54 @@ export async function interceptTrpcCalls(
     );
     return calls;
 }
+
+/**
+ * Fails one tRPC procedure with a server error and lets the rest of its batch
+ * answer for real: the request goes to the server, and only that procedure's
+ * entry in the response is replaced. For the failure `interceptTrpcCalls`
+ * can't stage, where one query of a page is down and its neighbours are fine.
+ *
+ * Returns the array each failed call's URL lands in, pushed once the response
+ * has been handed back — assert with `expect.poll(() => failures.length)`.
+ * React Query retries a failed query, so one failed load is several calls.
+ */
+export async function failTrpcProcedure(
+    page: Page,
+    procedure: string
+): Promise<string[]> {
+    const failures: string[] = [];
+    await page.route(
+        (url) => isTrpcRequest(url.href, procedure),
+        async (route) => {
+            const url = route.request().url();
+            const response = await route.fetch();
+            const results: unknown = await response.json();
+            const procedures = getTrpcProcedures(url);
+            // httpBatchLink reads the body as one result per procedure, in
+            // URL order.
+            const patched = Array.isArray(results)
+                ? results.map((result: unknown, index) =>
+                      procedures[index] === procedure ? FORCED_FAILURE : result
+                  )
+                : FORCED_FAILURE;
+            await route.fulfill({ response, json: patched });
+            failures.push(url);
+        }
+    );
+    return failures;
+}
+
+// A tRPC error result as the app's superjson transformer serializes it. The
+// client rejects an error whose `code` is not a number as unparseable.
+const FORCED_FAILURE = {
+    error: {
+        json: {
+            message: 'Forced by failTrpcProcedure',
+            code: -32603,
+            data: { code: 'INTERNAL_SERVER_ERROR', httpStatus: 500 },
+        },
+    },
+};
 
 /**
  * Resolves with the next request to the given tRPC procedure. Start the wait

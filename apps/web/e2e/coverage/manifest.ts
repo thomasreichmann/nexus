@@ -246,6 +246,18 @@ export const USE_CASES: UseCaseEntry[] = [
         routes: ['/dashboard'],
     },
     {
+        id: 'dashboard-load-error',
+        title: 'A failed dashboard query shows an error on every card, not a loading or an empty state (#379)',
+        area: 'dashboard',
+        routes: ['/dashboard'],
+    },
+    {
+        id: 'dashboard-load-error-retry',
+        title: 'Try again reloads the failed dashboard queries without a page reload (#379)',
+        area: 'dashboard',
+        routes: ['/dashboard'],
+    },
+    {
         id: 'mobile-no-horizontal-overflow',
         title: 'Dashboard and files pages fit a mobile viewport with adversarial filenames (#311)',
         area: 'dashboard',
@@ -926,6 +938,12 @@ export const USE_CASES: UseCaseEntry[] = [
         title: 'Sidebar storage-used widget renders usage',
         area: 'navigation',
         routes: ['/dashboard'],
+    },
+    {
+        id: 'sidebar-storage-load-error',
+        title: 'Sidebar storage-used widget reports a failed load and retries in place (#379)',
+        area: 'navigation',
+        routes: ['/dashboard/settings'],
     },
     {
         id: 'landing-cta-signup',

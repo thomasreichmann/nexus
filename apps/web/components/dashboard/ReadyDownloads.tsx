@@ -35,7 +35,9 @@ interface ReadyDownloadsProps {
  * be a permanent fixture reporting the absence of a rare event. Nothing while
  * loading either, for the same reason: "no ready downloads" is the normal
  * answer, so a card-sized skeleton would flash on every dashboard visit to
- * announce a card that isn't coming.
+ * announce a card that isn't coming. And nothing when the query fails, where
+ * an error card would announce a feature most accounts have never used: the
+ * page's `LoadErrorBanner` reports the failure and retries it (#379).
  */
 export function ReadyDownloads({ isRestoreInFlight }: ReadyDownloadsProps) {
     const trpc = useTRPC();
