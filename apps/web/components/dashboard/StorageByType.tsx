@@ -12,6 +12,7 @@ import {
     CardTitle,
 } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
+import { LoadErrorNote } from './LoadErrorNote';
 
 const CHART_COLORS = [
     'var(--chart-1)',
@@ -23,7 +24,9 @@ const CHART_COLORS = [
 
 export function StorageByType() {
     const trpc = useTRPC();
-    const { data, isLoading } = useQuery(trpc.storage.getByType.queryOptions());
+    const { data, isLoading, isLoadingError } = useQuery(
+        trpc.storage.getByType.queryOptions()
+    );
 
     const maxBytes = data ? Math.max(...data.map((d) => d.totalBytes)) : 0;
 
@@ -48,6 +51,8 @@ export function StorageByType() {
                             </div>
                         ))}
                     </div>
+                ) : isLoadingError ? (
+                    <LoadErrorNote className="justify-center py-8" />
                 ) : !data || data.length === 0 ? (
                     <div className="py-8 text-center text-sm text-muted-foreground">
                         No files uploaded yet

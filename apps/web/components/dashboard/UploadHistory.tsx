@@ -22,6 +22,7 @@ import {
     CardTitle,
 } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
+import { LoadErrorNote } from './LoadErrorNote';
 
 function fillDateGaps(
     data: { date: string; totalBytes: number }[],
@@ -48,7 +49,7 @@ function formatDateLabel(dateStr: string): string {
 
 export function UploadHistory() {
     const trpc = useTRPC();
-    const { data, isLoading } = useQuery(
+    const { data, isLoading, isLoadingError } = useQuery(
         trpc.storage.getUploadHistory.queryOptions()
     );
 
@@ -70,6 +71,8 @@ export function UploadHistory() {
             <CardContent>
                 {isLoading ? (
                     <Skeleton className="h-[200px] w-full" />
+                ) : isLoadingError ? (
+                    <LoadErrorNote className="h-[200px] justify-center" />
                 ) : !hasUploads ? (
                     <div className="flex h-[200px] items-center justify-center text-sm text-muted-foreground">
                         No uploads in the last 30 days

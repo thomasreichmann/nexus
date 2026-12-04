@@ -32,6 +32,8 @@ import {
     deriveStatus,
     STATUS_LABELS,
 } from '@/components/dashboard/file-browser/status';
+import { LoadErrorBanner } from '@/components/dashboard/LoadErrorBanner';
+import { LoadErrorNote } from '@/components/dashboard/LoadErrorNote';
 import { ReadyDownloads } from '@/components/dashboard/ReadyDownloads';
 import { StorageUsageBar } from '@/components/dashboard/StorageUsageBar';
 import { StorageByType } from '@/components/dashboard/StorageByType';
@@ -45,13 +47,21 @@ export default function DashboardPage() {
     const trpc = useTRPC();
     const { data: session } = useSession();
 
-    const { data: storageUsage, isLoading: isLoadingUsage } = useQuery(
-        trpc.storage.getUsage.queryOptions()
-    );
-    const { data: filesData, isLoading: isLoadingFiles } = useQuery(
-        trpc.files.list.queryOptions({ limit: 5 })
-    );
-    const { data: activeRetrievals, isLoading: isLoadingRetrievals } = useQuery(
+    const {
+        data: storageUsage,
+        isLoading: isLoadingUsage,
+        isLoadingError: isUsageError,
+    } = useQuery(trpc.storage.getUsage.queryOptions());
+    const {
+        data: filesData,
+        isLoading: isLoadingFiles,
+        isLoadingError: isFilesError,
+    } = useQuery(trpc.files.list.queryOptions({ limit: 5 }));
+    const {
+        data: activeRetrievals,
+        isLoading: isLoadingRetrievals,
+        isLoadingError: isRetrievalsError,
+    } = useQuery(
         trpc.retrievals.listActive.queryOptions(
             undefined,
             // Self-referential, so the card stops polling the moment its own
@@ -87,6 +97,9 @@ export default function DashboardPage() {
     // Wait for both: rendering before the retrievals land would flash a
     // ready file as Archived.
     const isLoadingRecentFiles = isLoadingFiles || isLoadingRetrievals;
+    // And an error from either: files listed without their retrievals would
+    // show a ready file as Archived for good, not just for a flash.
+    const isRecentFilesError = isFilesError || isRetrievalsError;
 
     return (
         <div className="mx-auto max-w-7xl space-y-8">
@@ -105,6 +118,8 @@ export default function DashboardPage() {
                 nothing when there is nothing to download. */}
             <ReadyDownloads isRestoreInFlight={isRestoreInFlight} />
 
+            <LoadErrorBanner />
+
             <div className="grid gap-6 sm:grid-cols-2">
                 <Card>
                     <CardHeader className="flex flex-row items-center justify-between pb-2">
@@ -116,6 +131,8 @@ export default function DashboardPage() {
                     <CardContent>
                         {isLoadingUsage ? (
                             <Skeleton className="h-8 w-16" />
+                        ) : isUsageError ? (
+                            <LoadErrorNote className="h-8" />
                         ) : (
                             <div className="text-2xl font-bold">
                                 {storageUsage?.fileCount ?? 0}
@@ -143,6 +160,8 @@ export default function DashboardPage() {
                     <CardContent>
                         {isLoadingRetrievals ? (
                             <Skeleton className="h-8 w-10" />
+                        ) : isRetrievalsError ? (
+                            <LoadErrorNote className="h-8" />
                         ) : (
                             <div className="text-2xl font-bold">
                                 {restoringCount}
@@ -189,7 +208,9 @@ export default function DashboardPage() {
                         </CardDescription>
                     </CardHeader>
                     <CardContent>
-                        {isLoadingRecentFiles ? (
+                        {isRecentFilesError ? (
+                            <LoadErrorNote className="justify-center py-8" />
+                        ) : isLoadingRecentFiles ? (
                             <div className="space-y-4">
                                 {Array.from({ length: 3 }).map((_, i) => (
                                     <div
@@ -334,10 +355,14 @@ export default function DashboardPage() {
                                     Retrievals
                                 </CardTitle>
                             </div>
-                            <Badge variant="secondary" className="text-xs">
-                                {restoringCount} restoring
-                                {readyCount > 0 && ` · ${readyCount} ready`}
-                            </Badge>
+                            {/* No count on a failed load: "0 restoring" would
+                                be an answer nobody gave. */}
+                            {!isRetrievalsError && (
+                                <Badge variant="secondary" className="text-xs">
+                                    {restoringCount} restoring
+                                    {readyCount > 0 && ` · ${readyCount} ready`}
+                                </Badge>
+                            )}
                         </div>
                     </CardHeader>
                     <CardContent className="space-y-3">
@@ -350,6 +375,8 @@ export default function DashboardPage() {
                                     />
                                 ))}
                             </div>
+                        ) : isRetrievalsError ? (
+                            <LoadErrorNote className="justify-center py-8" />
                         ) : activeRetrievals && activeRetrievals.length > 0 ? (
                             activeRetrievals.map((r) => (
                                 <div

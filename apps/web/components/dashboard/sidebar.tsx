@@ -10,13 +10,18 @@ import { cn } from '@/lib/cn';
 import { getNavItems } from '@/lib/dashboard/navigation';
 import { formatBytes } from '@/lib/format';
 import { useTRPC } from '@/lib/trpc/client';
+import { LoadErrorNote } from './LoadErrorNote';
 
 export function DashboardSidebar() {
     const pathname = usePathname();
     const { data: session } = useSession();
     const navItems = getNavItems(session?.user?.role);
     const trpc = useTRPC();
-    const { data: usage } = useQuery(trpc.storage.getUsage.queryOptions());
+    const {
+        data: usage,
+        isLoadingError: isUsageError,
+        refetch: refetchUsage,
+    } = useQuery(trpc.storage.getUsage.queryOptions());
     const usagePercent = usage?.percentage ?? 0;
     // A full bar in the brand color reads as calm; at the cap it should read
     // as the reason uploads are failing, and near it as a heads-up before
@@ -81,11 +86,18 @@ export function DashboardSidebar() {
                             }}
                         />
                     </div>
-                    <p className="mt-2 text-xs text-muted-foreground">
-                        {usage
-                            ? `${formatBytes(usage.usedBytes)} of ${formatBytes(usage.quotaBytes)}`
-                            : 'Loading...'}
-                    </p>
+                    {isUsageError ? (
+                        <LoadErrorNote
+                            className="mt-2 text-xs"
+                            onRetry={() => void refetchUsage()}
+                        />
+                    ) : (
+                        <p className="mt-2 text-xs text-muted-foreground">
+                            {usage
+                                ? `${formatBytes(usage.usedBytes)} of ${formatBytes(usage.quotaBytes)}`
+                                : 'Loading...'}
+                        </p>
+                    )}
                 </div>
             </div>
         </aside>

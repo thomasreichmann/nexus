@@ -13,6 +13,7 @@ import {
     CardTitle,
 } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
+import { LoadErrorNote } from './LoadErrorNote';
 
 function getUsageLevel(percentage: number): {
     label: string;
@@ -26,7 +27,9 @@ function getUsageLevel(percentage: number): {
 
 export function StorageUsageBar() {
     const trpc = useTRPC();
-    const { data, isLoading } = useQuery(trpc.storage.getUsage.queryOptions());
+    const { data, isLoading, isLoadingError } = useQuery(
+        trpc.storage.getUsage.queryOptions()
+    );
 
     const usage = data ? getUsageLevel(data.percentage) : null;
 
@@ -38,13 +41,17 @@ export function StorageUsageBar() {
                     <CardDescription>
                         {data
                             ? `${formatBytes(data.usedBytes)} of ${formatBytes(data.quotaBytes)}`
-                            : 'Loading usage data...'}
+                            : isLoadingError
+                              ? 'Usage unavailable'
+                              : 'Loading usage data...'}
                     </CardDescription>
                 </div>
                 <HardDrive className="h-5 w-5 text-muted-foreground" />
             </CardHeader>
             <CardContent className="space-y-3">
-                {isLoading || !data || !usage ? (
+                {isLoadingError ? (
+                    <LoadErrorNote className="h-10" />
+                ) : isLoading || !data || !usage ? (
                     <>
                         <Skeleton className="h-3 w-full rounded-full" />
                         <Skeleton className="h-4 w-24" />
