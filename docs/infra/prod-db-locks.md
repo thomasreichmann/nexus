@@ -1,7 +1,7 @@
 ---
 title: Prod DB Locks
 created: 2026-10-20
-updated: 2026-11-24
+updated: 2026-12-04
 status: active
 tags:
     - infra
@@ -47,13 +47,18 @@ Post-merge then posts **Post-merge migration failed** to Discord. Act quickly:
 
 Vercel stores prod's `DATABASE_URL` as a sensitive variable, so `vercel env pull`
 returns it empty. Go through Supabase's Management API instead. All it needs is
-a personal access token, either:
+your own personal access token: create one under Dashboard → Account → Access
+Tokens and keep it in your password manager. Don't count on
+`~/.supabase/access-token`: the Supabase CLI can stay logged in without that
+file existing (seen 2026-12-04, CLI v2.84.2).
 
-- the one `supabase login` saved in `~/.supabase/access-token`, or
-- one created under Dashboard → Account → Access Tokens.
+Don't borrow a service's connection string (the worker Lambda's
+`DATABASE_URL`, say) for this. Queries would show up in the database logs as
+that service rather than as you, and the runbook would break as soon as that
+role is narrowed to what the service needs.
 
 ```bash
-export SUPABASE_ACCESS_TOKEN=$(< ~/.supabase/access-token)
+export SUPABASE_ACCESS_TOKEN='<your personal access token>'
 PROD_REF=$(supabase projects list -o json | jq -r '.[] | select(.name == "nexus-prod") | .id')
 
 prod_sql() {
