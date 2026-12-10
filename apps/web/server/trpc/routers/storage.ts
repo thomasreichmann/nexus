@@ -13,8 +13,4 @@ export const storageRouter = router({
     getByType: protectedProcedure.query(({ ctx }) => {
         return storageService.getByType(ctx.db, ctx.session.user.id);
     }),
-
-    getUploadHistory: protectedProcedure.query(({ ctx }) => {
-        return storageService.getUploadHistory(ctx.db, ctx.session.user.id);
-    }),
 });

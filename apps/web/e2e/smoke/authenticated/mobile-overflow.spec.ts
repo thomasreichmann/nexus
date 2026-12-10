@@ -69,11 +69,11 @@ test(
     { tag: ['@page:/dashboard', '@uc:mobile-no-horizontal-overflow'] },
     async ({ page, adversarialLibrary }) => {
         await page.goto('/dashboard');
-        // Recent Uploads lists the 5 newest files; the long-name file is the
-        // newest, so the data-dependent layout is fully rendered once it
-        // shows.
+        // Recent batches lists the newest few, and the newest carries the
+        // longest name, so the data-dependent layout is fully rendered once
+        // it shows.
         await expect(
-            page.getByText(adversarialLibrary.longNameFile.name).first()
+            page.getByText(adversarialLibrary.batches[0]!.name).first()
         ).toBeVisible();
 
         await expectNoHorizontalOverflow(page);

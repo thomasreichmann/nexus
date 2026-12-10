@@ -20,8 +20,8 @@ type TRPC = ReturnType<typeof useTRPC>;
  *
  * Storage rollups ride along: anything that changes the file set moves
  * `storage.getUsage` (the sidebar bar would otherwise sit on its pre-upload
- * number right next to a fresh "all uploaded" message) and the dashboard's
- * `storage.getUploadHistory` chart.
+ * number right next to a fresh "all uploaded" message) and
+ * `storage.getByType`, the parts of the dashboard's storage bar.
  */
 export function useInvalidateFileList() {
     const trpc = useTRPC();
@@ -44,8 +44,6 @@ export function invalidateFileList(
         queryClient.invalidateQueries(trpc.files.listBatchFiles.pathFilter()),
         queryClient.invalidateQueries(trpc.files.statusCounts.queryFilter()),
         queryClient.invalidateQueries(trpc.storage.getUsage.queryFilter()),
-        queryClient.invalidateQueries(
-            trpc.storage.getUploadHistory.queryFilter()
-        ),
+        queryClient.invalidateQueries(trpc.storage.getByType.queryFilter()),
     ]);
 }

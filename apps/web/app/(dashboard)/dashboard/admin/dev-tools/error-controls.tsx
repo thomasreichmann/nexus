@@ -28,7 +28,7 @@ export function ErrorControls() {
                     type="button"
                     onClick={() => trialExpired.mutate()}
                     disabled={trialExpired.isPending}
-                    className="h-8 w-full cursor-pointer rounded-md border border-border bg-background px-3 font-mono text-xs hover:bg-accent hover:text-accent-foreground disabled:pointer-events-none disabled:opacity-50"
+                    className="h-8 w-full rounded-md border border-border bg-background px-3 font-mono text-xs hover:bg-accent hover:text-accent-foreground disabled:pointer-events-none disabled:opacity-50"
                 >
                     <AlertTriangle
                         aria-hidden="true"
