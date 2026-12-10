@@ -78,7 +78,7 @@ export default function DashboardPage() {
             : null;
 
     return (
-        <div className="mx-auto max-w-7xl space-y-6">
+        <div className="mx-auto max-w-7xl space-y-4 md:space-y-6">
             {/* On a phone the greeting takes the first line and the count
                 shares the second with Upload: side by side with the button,
                 a long name would wrap under it. */}
@@ -120,7 +120,7 @@ export default function DashboardPage() {
             ) : (
                 <>
                     <StorageCard />
-                    <div className="flex flex-col gap-6 lg:flex-row">
+                    <div className="flex flex-col gap-4 md:gap-6 lg:flex-row">
                         <RecentBatches
                             batches={library?.batches}
                             isLoading={isLoadingBatches}

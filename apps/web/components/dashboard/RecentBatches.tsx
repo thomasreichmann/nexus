@@ -97,31 +97,33 @@ function BatchRow({ batch, thumbnailUrls }: BatchRowProps) {
     return (
         <Link
             href={`/dashboard/files?batch=${encodeURIComponent(batch.key)}`}
-            // Below lg the status takes a line of its own under the counts:
+            // Two lines at every width, so the row reads the same on a phone
+            // as on a desktop. Below lg the status ends the counts line:
             // beside the name, "Ready to download" would truncate the name
-            // to fit itself.
-            className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-1 rounded-lg px-3 py-2 outline-none transition-colors hover:bg-muted/60 focus-visible:ring-[3px] focus-visible:ring-ring/50 lg:grid-cols-[auto_minmax(0,1fr)_8rem_10rem]"
+            // to fit itself, and on a line of its own it made each row three
+            // lines tall.
+            className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 rounded-lg px-3 py-2 outline-none transition-colors hover:bg-muted/60 focus-visible:ring-[3px] focus-visible:ring-ring/50 lg:grid-cols-[auto_minmax(0,1fr)_8rem_10rem]"
         >
-            <span className="row-span-2 self-start lg:row-span-1 lg:self-center">
+            <span className="row-span-2">
                 <BatchMosaic
                     batch={batch}
                     thumbnailUrls={thumbnailUrls}
                     variant="thumb"
                 />
             </span>
-            <span className="min-w-0">
-                <span className="block truncate text-sm font-medium">
-                    {batch.name}
-                </span>
-                <span className="block truncate text-xs text-muted-foreground tabular-nums">
-                    {countLabel(batch.fileCount, 'file')} ·{' '}
-                    {formatBytes(batch.totalBytes)}
-                </span>
+            <span className="col-span-2 self-end truncate text-sm font-medium lg:col-span-1">
+                {batch.name}
             </span>
-            <span className="hidden text-sm whitespace-nowrap text-muted-foreground lg:block">
+            <span className="col-start-2 self-start truncate text-xs text-muted-foreground tabular-nums">
+                {countLabel(batch.fileCount, 'file')} ·{' '}
+                {formatBytes(batch.totalBytes)}
+            </span>
+            <span className="hidden text-sm whitespace-nowrap text-muted-foreground lg:col-start-3 lg:row-span-2 lg:row-start-1 lg:block">
                 {batch.createdAt && formatRelativeTime(batch.createdAt)}
             </span>
-            <span className="col-start-2 lg:col-start-auto lg:justify-self-end">
+            {/* A flex box below lg, so the label sits on the counts' line:
+                as inline content it rode a taller line box and hung lower. */}
+            <span className="col-start-3 row-start-2 flex self-start justify-self-end lg:col-start-4 lg:row-span-2 lg:row-start-1 lg:block lg:self-center">
                 <StatusDot
                     status={BATCH_STATUS[batch.status]}
                     isCold={isBatchCold(batch)}

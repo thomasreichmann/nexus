@@ -17,9 +17,12 @@ export function DashboardFirstRun() {
     return (
         <div className="relative">
             <DashboardOutline />
-            {/* Low on a phone, where the card is nearly as wide as the page:
-                centred, it would cover the outline it sits on. */}
-            <Card className="absolute inset-x-3 bottom-3 gap-0 overflow-hidden py-0 shadow-2xl ring-1 ring-foreground/5 md:inset-x-auto md:top-1/2 md:bottom-auto md:left-1/2 md:w-[min(32.5rem,calc(100%-2rem))] md:-translate-1/2">
+            {/* On a phone the card is nearly as wide as the page, so it sits
+                over the list and leaves the storage outline clear above it
+                and a few rows showing below: centred, it covered both. A
+                short phone has no room for the rows, and it sits at the
+                bottom. */}
+            <Card className="absolute inset-x-3 bottom-3 gap-0 max-md:[@media(min-height:800px)]:bottom-24 overflow-hidden py-0 shadow-2xl ring-1 ring-foreground/5 md:inset-x-auto md:top-1/2 md:bottom-auto md:left-1/2 md:w-[min(32.5rem,calc(100%-2rem))] md:-translate-1/2">
                 <div className="relative isolate flex flex-col items-center overflow-hidden px-6 pt-10 pb-7 text-center">
                     <div
                         aria-hidden="true"
@@ -40,7 +43,7 @@ export function DashboardFirstRun() {
                         Upload files
                     </Button>
                 </div>
-                <ol className="flex flex-col gap-2.5 border-t px-5 py-4 text-[13px] text-muted-foreground md:flex-row md:items-center md:justify-center md:gap-0 md:py-3.5">
+                <ol className="flex flex-wrap items-center justify-center gap-x-5 gap-y-2 border-t px-5 py-4 text-[13px] text-muted-foreground md:flex-nowrap md:gap-0 md:py-3.5">
                     {STEPS.map(({ label, Icon }, index) => (
                         <li key={label} className="flex items-center gap-2">
                             {index > 0 && (
@@ -77,7 +80,11 @@ function DashboardOutline() {
     return (
         <div
             aria-hidden="true"
-            className="pointer-events-none flex flex-col gap-4 opacity-70 mask-[linear-gradient(#000_55%,rgb(0_0_0/0.2))] select-none md:gap-6"
+            // Below md it is cut to what is left of the screen (10rem is the
+            // app header, the greeting and the page's padding), so an empty
+            // account never scrolls through blank shapes. The floor keeps
+            // room for the prompt on a phone held sideways.
+            className="pointer-events-none flex flex-col gap-4 opacity-70 mask-[linear-gradient(#000_55%,rgb(0_0_0/0.2))] select-none max-md:max-h-[max(26rem,calc(100dvh-10rem))] max-md:overflow-hidden md:gap-6"
         >
             <OutlineCard className="p-6">
                 <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
@@ -101,17 +108,19 @@ function DashboardOutline() {
                         <Bar className="h-3.5 w-32" />
                         <Bar className="h-8 w-18 rounded-md" />
                     </div>
-                    <div className="mt-3 divide-y">
+                    <div className="mt-3">
                         {Array.from({ length: OUTLINE_ROWS }).map((_, i) => (
                             <div
                                 key={i}
-                                // One row fewer on a phone, so the page
-                                // still fits a screen under the prompt.
+                                // More rows on a phone, enough to run off
+                                // the bottom of the screen under the prompt.
+                                // Each row carries the rule above it, so a
+                                // hidden row takes its rule with it: divide-y
+                                // would leave one under the last row showing.
                                 className={cn(
-                                    'grid-cols-[auto_minmax(0,1fr)] items-center gap-3 py-3.5 lg:grid-cols-[auto_minmax(0,1fr)_8rem_6rem]',
-                                    i === OUTLINE_ROWS - 1
-                                        ? 'hidden md:grid'
-                                        : 'grid'
+                                    'grid grid-cols-[auto_minmax(0,1fr)] items-center gap-3 py-3.5 lg:grid-cols-[auto_minmax(0,1fr)_8rem_6rem]',
+                                    i > 0 && 'border-t',
+                                    i >= OUTLINE_ROWS_FROM_MD && 'md:hidden'
                                 )}
                             >
                                 <Bar className="size-10 rounded-md" />
@@ -133,7 +142,8 @@ function DashboardOutline() {
     );
 }
 
-const OUTLINE_ROWS = 4;
+const OUTLINE_ROWS = 6;
+const OUTLINE_ROWS_FROM_MD = 4;
 
 interface OutlineProps {
     className?: string;

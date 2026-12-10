@@ -79,11 +79,19 @@ export function ReadyDownloads({ isRestoreInFlight }: ReadyDownloadsProps) {
                             <span className="font-medium text-emerald-600 dark:text-emerald-400">
                                 {STATUS_LABELS.available}
                             </span>{' '}
-                            until {formatDate(request.expiresAt)} ·{' '}
-                            {countLabel(request.fileCount, 'file')} ·{' '}
-                            {formatBytes(request.totalBytes)}
-                            {request.partCount > 1 &&
-                                ` · ${request.partCount} archives`}
+                            <span className="whitespace-nowrap">
+                                until {formatDate(request.expiresAt)}
+                            </span>
+                            {/* A line of their own on a phone: wrapped
+                                mid-run, the separator was left hanging at
+                                the end of the line above. */}
+                            <span className="max-sm:block">
+                                <span className="max-sm:hidden"> · </span>
+                                {countLabel(request.fileCount, 'file')} ·{' '}
+                                {formatBytes(request.totalBytes)}
+                                {request.partCount > 1 &&
+                                    ` · ${request.partCount} archives`}
+                            </span>
                         </span>
                     </span>
                     {/* Looks like the button, is part of the link: the parts

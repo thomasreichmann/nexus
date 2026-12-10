@@ -35,11 +35,14 @@ export function StorageCard() {
 
     return (
         <Card className="gap-4">
-            <CardHeader className="flex flex-col gap-1.5 sm:flex-row sm:items-end sm:justify-between">
-                <div>
-                    <CardTitle className="text-sm font-medium text-muted-foreground">
-                        Storage
-                    </CardTitle>
+            {/* On a phone the percentage shares the title's line, where it
+                used to be a third line under the figure. From sm up it sits
+                at the far end, level with the figure. */}
+            <CardHeader className="grid-cols-[minmax(0,1fr)_auto] grid-rows-none items-baseline gap-x-4 gap-y-0 sm:items-end">
+                <CardTitle className="text-sm font-medium text-muted-foreground">
+                    Storage
+                </CardTitle>
+                <div className="col-span-2 row-start-2 sm:col-span-1">
                     {isUsageError ? (
                         // The card's one note: a failed usage query leaves
                         // nothing to draw the bar against either.
@@ -58,7 +61,7 @@ export function StorageCard() {
                     )}
                 </div>
                 {usage && level && (
-                    <p className="text-sm text-muted-foreground">
+                    <p className="col-start-2 row-start-1 text-sm text-muted-foreground sm:row-span-2 sm:self-end">
                         <span
                             className={cn(
                                 'font-medium',

@@ -123,8 +123,8 @@ test(
     'Recent batches shows the same derived status on a phone',
     { tag: ['@page:/dashboard', '@uc:dashboard-recent-batches-status'] },
     async ({ page, seededBatches }) => {
-        // Below lg the status moves to a line of its own under the counts;
-        // it must still be on screen, not dropped with the date column.
+        // Below lg the status moves to the end of the counts line; it must
+        // still be on screen, not dropped with the date column.
         await page.setViewportSize({ width: 390, height: 844 });
         await page.goto(PAGE_URL);
 
