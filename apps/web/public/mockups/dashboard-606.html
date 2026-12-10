@@ -243,6 +243,7 @@
                 );
             }
             .page {
+                min-height: 100%;
                 max-width: 1280px;
                 margin: 0 auto;
                 display: flex;
@@ -330,6 +331,10 @@
 
             /* ── First run: the dashboard is the drop target ─────────────────── */
             .hero {
+                flex: 1;
+                max-height: 560px;
+                display: flex;
+                flex-direction: column;
                 padding: 12px;
             }
             .drop {
@@ -340,7 +345,9 @@
                 flex-direction: column;
                 align-items: center;
                 text-align: center;
-                padding: 44px 24px 26px;
+                flex: 1;
+                justify-content: center;
+                padding: 56px 24px;
                 border: 1.5px dashed oklch(1 0 0 / 18%);
                 border-radius: var(--radius);
                 transition:
@@ -417,14 +424,8 @@
                 font-weight: 600;
                 letter-spacing: -0.01em;
             }
-            .drop p {
-                margin-top: 6px;
-                max-width: 520px;
-                text-wrap: balance;
-                color: var(--muted-foreground);
-            }
             .drop-actions {
-                margin-top: 22px;
+                margin-top: 20px;
                 display: flex;
                 align-items: center;
                 gap: 16px;
@@ -436,65 +437,33 @@
             .drop-actions .link:hover {
                 text-decoration: underline;
             }
-            .drop-facts {
-                margin-top: 30px;
+            /* The whole explanation: three labels in order, nothing to read. */
+            .flow {
+                list-style: none;
+                margin: 0;
+                padding: 14px 12px 4px;
                 display: flex;
-                gap: 10px;
                 align-items: center;
-                font-size: 12px;
-                line-height: 16px;
-                color: var(--muted-foreground);
-            }
-            .drop-facts i {
-                width: 3px;
-                height: 3px;
-                border-radius: 99px;
-                background: currentColor;
-                opacity: 0.5;
-            }
-
-            .steps {
-                display: grid;
-                grid-template-columns: 208px repeat(3, 1fr);
-            }
-            .steps > * {
-                padding: 20px 24px;
-            }
-            .steps > * + * {
-                border-left: 1px solid var(--border);
-            }
-            .steps-title h2 {
-                font-size: 16px;
-                line-height: 20px;
-                font-weight: 600;
-            }
-            .steps-title p {
-                margin-top: 6px;
+                justify-content: center;
                 font-size: 13px;
                 line-height: 18px;
                 color: var(--muted-foreground);
             }
-            .step-top {
+            .flow li {
                 display: flex;
                 align-items: center;
-                justify-content: space-between;
-                color: var(--muted-foreground);
+                gap: 8px;
             }
-            .step-top span {
-                font: 500 12px/16px var(--font-mono);
-                letter-spacing: 0.04em;
+            .flow li + li::before {
+                content: '';
+                width: 28px;
+                height: 1px;
+                margin: 0 8px 0 16px;
+                background: oklch(1 0 0 / 22%);
             }
-            .step h3 {
-                margin-top: 10px;
-                font-size: 14px;
-                line-height: 20px;
-                font-weight: 600;
-            }
-            .step p {
-                margin-top: 2px;
-                font-size: 13px;
-                line-height: 19px;
-                color: var(--muted-foreground);
+            .flow .ic {
+                width: 14px;
+                height: 14px;
             }
 
             /* ── With data ───────────────────────────────────────────────────── */
@@ -1157,13 +1126,7 @@
                     <div class="page">
                         <!-- ═════════ New account ═════════ -->
                         <div class="pagehead only-new">
-                            <div>
-                                <h1>Welcome, Marina</h1>
-                                <p>
-                                    Nothing is archived yet. Start with one
-                                    folder.
-                                </p>
-                            </div>
+                            <h1>Welcome, Marina</h1>
                         </div>
 
                         <section class="card hero only-new">
@@ -1172,75 +1135,33 @@
                                     ><svg class="ic">
                                         <use href="#i-folder-up" /></svg
                                 ></span>
-                                <h2>Drop a folder here to archive it</h2>
-                                <p>
-                                    A finished shoot you won't need this month
-                                    makes a good first batch.
-                                </p>
+                                <h2>Drop a folder to archive it</h2>
                                 <div class="drop-actions">
                                     <a class="btn btn-primary" href="#"
                                         ><svg class="ic">
                                             <use href="#i-folder-open" /></svg
                                         >Choose a folder</a
                                     >
-                                    <a class="link" href="#"
-                                        >or pick individual files</a
-                                    >
-                                </div>
-                                <div class="drop-facts">
-                                    <span>1 TB on your Starter plan</span
-                                    ><i></i> <span>Subfolders are kept</span
-                                    ><i></i>
-                                    <span>Keep browsing while it uploads</span>
+                                    <a class="link" href="#">or pick files</a>
                                 </div>
                             </div>
-                        </section>
-
-                        <section class="card steps only-new">
-                            <div class="steps-title">
-                                <h2>What happens next</h2>
-                                <p>The life of a file here, in three steps.</p>
-                            </div>
-                            <div class="step">
-                                <div class="step-top">
-                                    <span>01</span
-                                    ><svg class="ic">
-                                        <use href="#i-upload" />
-                                    </svg>
-                                </div>
-                                <h3>It becomes a batch</h3>
-                                <p>
-                                    Named after the folder, with its subfolders
-                                    intact. Find it under Files.
-                                </p>
-                            </div>
-                            <div class="step">
-                                <div class="step-top">
-                                    <span>02</span
-                                    ><svg class="ic">
-                                        <use href="#i-snowflake" />
-                                    </svg>
-                                </div>
-                                <h3>It goes into deep storage</h3>
-                                <p>
-                                    Originals move somewhere cold and cheap.
-                                    Previews stay here, so you can still browse.
-                                </p>
-                            </div>
-                            <div class="step">
-                                <div class="step-top">
-                                    <span>03</span
-                                    ><svg class="ic">
-                                        <use href="#i-rotate-cw" />
-                                    </svg>
-                                </div>
-                                <h3>You ask for it back</h3>
-                                <p>
-                                    One file or a whole batch. Restores take up
-                                    to 48 hours, and we email you when it's
-                                    ready.
-                                </p>
-                            </div>
+                            <ol class="flow">
+                                <li>
+                                    <svg class="ic">
+                                        <use href="#i-upload" /></svg
+                                    >Upload
+                                </li>
+                                <li>
+                                    <svg class="ic">
+                                        <use href="#i-snowflake" /></svg
+                                    >Kept in deep storage
+                                </li>
+                                <li>
+                                    <svg class="ic">
+                                        <use href="#i-rotate-cw" /></svg
+                                    >Back within 48 hours when you ask
+                                </li>
+                            </ol>
                         </section>
 
                         <!-- ═════════ With data ═════════ -->
@@ -1263,8 +1184,8 @@
                             <div class="ready-body">
                                 <b>Studio portraits, October</b>
                                 <span
-                                    ><em>Ready to download</em> · 148 files ·
-                                    21.6 GB · 6 archives · until Dec 16</span
+                                    ><em>Ready to download</em> until Dec 16 ·
+                                    148 files · 21.6 GB</span
                                 >
                             </div>
                             <a class="btn btn-outline btn-sm" href="#"
@@ -1283,7 +1204,6 @@
                                 </div>
                                 <div class="storage-side">
                                     <div><b>20.7% used</b> · Starter plan</div>
-                                    <div>64.1 GB added in the last 30 days</div>
                                 </div>
                             </div>
                             <div
@@ -1332,26 +1252,24 @@
                                 <li>
                                     <i style="background: var(--series-1)"></i
                                     >Photos
-                                    <span class="num"
-                                        >148.2 GB · 1,964 files</span
-                                    >
+                                    <span class="num">148.2 GB</span>
                                 </li>
                                 <li>
                                     <i style="background: var(--series-2)"></i
                                     >Video
-                                    <span class="num">52.6 GB · 38 files</span>
+                                    <span class="num">52.6 GB</span>
                                 </li>
                                 <li>
                                     <i style="background: var(--series-3)"></i
                                     >Documents
-                                    <span class="num">8.4 GB · 391 files</span>
+                                    <span class="num">8.4 GB</span>
                                 </li>
                                 <li>
                                     <i
                                         style="background: var(--series-other)"
                                     ></i
                                     >Other
-                                    <span class="num">3.2 GB · 25 files</span>
+                                    <span class="num">3.2 GB</span>
                                 </li>
                             </ul>
                         </section>
@@ -1487,8 +1405,7 @@
                                         </div>
                                     </div>
                                     <p class="r-note">
-                                        Restores take up to 48 hours. We email
-                                        you when one is ready.
+                                        Up to 48 hours. We'll email you.
                                     </p>
                                 </div>
                                 <div class="r-empty only-quiet">
@@ -1496,11 +1413,6 @@
                                         <use href="#i-snowflake" />
                                     </svg>
                                     <b>Nothing is being restored</b>
-                                    <span
-                                        >Ask for a file or a whole batch back
-                                        from Files. It takes up to 48
-                                        hours.</span
-                                    >
                                 </div>
                             </section>
                         </div>
