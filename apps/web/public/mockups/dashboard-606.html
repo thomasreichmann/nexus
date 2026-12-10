@@ -976,7 +976,7 @@
                 box-shadow: 0 10px 30px rgb(0 0 0 / 0.5);
                 font-size: 12px;
             }
-            .switcher span {
+            .switcher > span {
                 margin-right: 8px;
                 font: 500 11px/1 var(--font-mono);
                 letter-spacing: 0.04em;
@@ -998,6 +998,178 @@
             }
             body.shot .switcher {
                 display: none;
+            }
+
+            /* ── Narrow layouts ──────────────────────────────────────────────
+         Content rules at the app's lg breakpoint (the sidebar leaves the
+         page under 770px wide there), shell rules at md, where the app
+         swaps the sidebar for the header menu. */
+            .on-touch,
+            .menu,
+            .switcher .short {
+                display: none;
+            }
+
+            @media (max-width: 1023px) {
+                .split {
+                    flex-direction: column;
+                }
+                .split > .retrievals {
+                    width: auto;
+                }
+                /* Nothing restoring: stacked, the empty card is only more scroll. */
+                body[data-state='data'] .retrievals {
+                    display: none;
+                }
+                /* Rows: name, counts, then status on its own line. A right-hand
+           status column would truncate the name to fit "Ready to download". */
+                .row {
+                    grid-template-columns: 60px minmax(0, 1fr);
+                    row-gap: 4px;
+                    align-items: start;
+                }
+                .row .mosaic {
+                    grid-row: 1 / span 2;
+                }
+                .row-when {
+                    display: none;
+                }
+                .row-status {
+                    grid-column: 2;
+                    justify-self: start;
+                }
+                .flow li + li::before {
+                    width: 14px;
+                    margin: 0 6px 0 12px;
+                }
+            }
+
+            @media (max-width: 767px) {
+                .shell {
+                    height: 100dvh;
+                }
+                .sidebar {
+                    display: none;
+                }
+                .topbar {
+                    justify-content: space-between;
+                    padding: 0 16px;
+                }
+                .menu {
+                    display: grid;
+                    place-items: center;
+                    width: 36px;
+                    height: 36px;
+                    border: 0;
+                    border-radius: calc(var(--radius) - 2px);
+                    background: none;
+                    color: inherit;
+                }
+                .menu .ic {
+                    width: 20px;
+                    height: 20px;
+                }
+                body:not(.shot) main {
+                    padding-bottom: 76px;
+                }
+
+                /* Greeting on its own line, then the count and Upload on one row. */
+                .pagehead.only-data {
+                    display: grid;
+                    grid-template-columns: minmax(0, 1fr) auto;
+                    align-items: center;
+                    gap: 4px 12px;
+                }
+                .pagehead.only-data > div {
+                    display: contents;
+                }
+                .pagehead.only-data h1 {
+                    grid-column: 1 / -1;
+                }
+
+                .ready {
+                    flex-wrap: wrap;
+                }
+                .ready .btn {
+                    flex: 1 0 100%;
+                    height: 40px;
+                }
+
+                .storage {
+                    padding: 20px;
+                }
+                .storage-top {
+                    flex-direction: column;
+                    align-items: flex-start;
+                    gap: 6px;
+                }
+                .storage-side {
+                    text-align: left;
+                }
+                .legend {
+                    display: grid;
+                    grid-template-columns: 1fr 1fr;
+                    gap: 8px 16px;
+                }
+                .card-head {
+                    padding: 18px 20px 10px;
+                }
+                .rows {
+                    padding: 0 8px 10px;
+                }
+                .retrievals-body {
+                    padding: 4px 20px 20px;
+                }
+
+                /* First run: a plain card. No dashed target, nothing can be dropped. */
+                .hero {
+                    flex: none;
+                    max-height: none;
+                }
+                .drop {
+                    flex: none;
+                    border: 0;
+                    padding: 36px 12px 24px;
+                }
+                .drop-actions {
+                    width: 100%;
+                }
+                .drop-actions .btn {
+                    width: 100%;
+                    height: 44px;
+                }
+                .flow {
+                    flex-direction: column;
+                    align-items: flex-start;
+                    gap: 10px;
+                    margin: 0 12px;
+                    padding: 16px 0 12px;
+                    border-top: 1px solid var(--border);
+                }
+                .flow li + li::before {
+                    display: none;
+                }
+
+                .switcher {
+                    bottom: 12px;
+                    padding: 4px;
+                }
+                .switcher > span,
+                .switcher .long {
+                    display: none;
+                }
+                .switcher .short {
+                    display: inline;
+                }
+            }
+
+            @media (max-width: 767px), (pointer: coarse) {
+                .on-pointer {
+                    display: none;
+                }
+                .on-touch {
+                    display: inline;
+                }
             }
         </style>
     </head>
@@ -1029,6 +1201,11 @@
                     d="M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915"
                 />
                 <circle cx="12" cy="12" r="3" />
+            </symbol>
+            <symbol id="i-menu" viewBox="0 0 24 24">
+                <path d="M4 5h16" />
+                <path d="M4 12h16" />
+                <path d="M4 19h16" />
             </symbol>
             <symbol id="i-user" viewBox="0 0 24 24">
                 <path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2" />
@@ -1117,6 +1294,9 @@
 
             <div class="col">
                 <header class="topbar">
+                    <button class="menu" aria-label="Toggle menu">
+                        <svg class="ic"><use href="#i-menu" /></svg>
+                    </button>
                     <span class="avatar"
                         ><svg class="ic"><use href="#i-user" /></svg
                     ></span>
@@ -1135,14 +1315,26 @@
                                     ><svg class="ic">
                                         <use href="#i-folder-up" /></svg
                                 ></span>
-                                <h2>Drop a folder here</h2>
+                                <h2>
+                                    <span class="on-pointer"
+                                        >Drop a folder here</span
+                                    ><span class="on-touch"
+                                        >Your archive is empty</span
+                                    >
+                                </h2>
                                 <div class="drop-actions">
                                     <a class="btn btn-primary" href="#"
                                         ><svg class="ic">
                                             <use href="#i-folder-open" /></svg
-                                        >Choose a folder</a
+                                        ><span class="on-pointer"
+                                            >Choose a folder</span
+                                        ><span class="on-touch"
+                                            >Choose files</span
+                                        ></a
                                     >
-                                    <a class="link" href="#">or pick files</a>
+                                    <a class="link on-pointer" href="#"
+                                        >or pick files</a
+                                    >
                                 </div>
                             </div>
                             <ol class="flow">
@@ -1423,9 +1615,18 @@
 
         <div class="switcher" role="group" aria-label="Mockup state">
             <span>MOCKUP · SAMPLE DATA</span>
-            <button data-set="new">New account</button>
-            <button data-set="data">With data</button>
-            <button data-set="restore">With data, restore under way</button>
+            <button data-set="new">
+                <span class="long">New account</span
+                ><span class="short">New</span>
+            </button>
+            <button data-set="data">
+                <span class="long">With data</span
+                ><span class="short">Data</span>
+            </button>
+            <button data-set="restore">
+                <span class="long">With data, restore under way</span
+                ><span class="short">Restore</span>
+            </button>
         </div>
 
         <script>
