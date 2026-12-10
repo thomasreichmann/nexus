@@ -329,13 +329,52 @@
                 color: var(--muted-foreground);
             }
 
-            /* ── First run: the dashboard is the drop target ─────────────────── */
-            .hero {
-                flex: 1;
-                max-height: 560px;
+            /* ── First run: the prompt floats over a ghost of the dashboard ──── */
+            .firstrun {
+                position: relative;
+                border-radius: calc(var(--radius) + 8px);
+            }
+            .firstrun.is-over {
+                outline: 1.5px dashed var(--link);
+                outline-offset: 8px;
+            }
+            /* Static on purpose: a pulsing skeleton says "loading", and nothing
+         is. It shows where things will be, and fades out. */
+            .ghost {
                 display: flex;
                 flex-direction: column;
-                padding: 12px;
+                gap: 24px;
+                opacity: 0.7;
+                pointer-events: none;
+                user-select: none;
+                -webkit-mask-image: linear-gradient(#000 55%, rgb(0 0 0 / 0.2));
+                mask-image: linear-gradient(#000 55%, rgb(0 0 0 / 0.2));
+            }
+            .sk {
+                display: block;
+                height: 10px;
+                border-radius: 99px;
+                background: var(--muted);
+            }
+            .sk.cover {
+                width: 60px;
+                height: 44px;
+                border-radius: 6px;
+            }
+            .hero {
+                position: absolute;
+                left: 50%;
+                top: 50%;
+                transform: translate(-50%, -50%);
+                width: min(520px, calc(100% - 32px));
+                overflow: hidden;
+                box-shadow:
+                    0 0 0 1px oklch(1 0 0 / 4%),
+                    0 32px 80px -12px rgb(0 0 0 / 0.8);
+                transition: border-color 0.2s;
+            }
+            .firstrun.is-over .hero {
+                border-color: var(--link);
             }
             .drop {
                 position: relative;
@@ -345,14 +384,7 @@
                 flex-direction: column;
                 align-items: center;
                 text-align: center;
-                flex: 1;
-                justify-content: center;
-                padding: 56px 24px;
-                border: 1.5px dashed oklch(1 0 0 / 18%);
-                border-radius: var(--radius);
-                transition:
-                    border-color 0.2s,
-                    background 0.2s;
+                padding: 40px 24px 30px;
             }
             .drop::before {
                 content: '';
@@ -385,14 +417,6 @@
                     60% 95% at 50% 0%,
                     #000,
                     transparent 78%
-                );
-            }
-            .drop.is-over {
-                border-color: var(--link);
-                background: color-mix(
-                    in oklab,
-                    var(--primary) 12%,
-                    transparent
                 );
             }
             .drop-icon {
@@ -441,7 +465,8 @@
             .flow {
                 list-style: none;
                 margin: 0;
-                padding: 14px 12px 4px;
+                padding: 14px 16px;
+                border-top: 1px solid var(--border);
                 display: flex;
                 align-items: center;
                 justify-content: center;
@@ -1121,15 +1146,24 @@
                     padding: 4px 20px 20px;
                 }
 
-                /* First run: a plain card. No dashed target, nothing can be dropped. */
+                /* First run: the same overlay. Nothing can be dropped on a phone. */
+                .ghost .retrievals,
+                .ghost .row:nth-child(n + 4) {
+                    display: none;
+                }
+                .ghost {
+                    gap: 16px;
+                }
+                /* Anchored low, like a sheet: the top of the ghost stays readable
+           as a dashboard, and the page still fits one screen. */
                 .hero {
-                    flex: none;
-                    max-height: none;
+                    top: auto;
+                    bottom: 12px;
+                    transform: translateX(-50%);
+                    width: calc(100% - 24px);
                 }
                 .drop {
-                    flex: none;
-                    border: 0;
-                    padding: 36px 12px 24px;
+                    padding: 32px 20px 24px;
                 }
                 .drop-actions {
                     width: 100%;
@@ -1142,9 +1176,7 @@
                     flex-direction: column;
                     align-items: flex-start;
                     gap: 10px;
-                    margin: 0 12px;
-                    padding: 16px 0 12px;
-                    border-top: 1px solid var(--border);
+                    padding: 16px 20px;
                 }
                 .flow li + li::before {
                     display: none;
@@ -1309,52 +1341,234 @@
                             <h1>Welcome, Marina</h1>
                         </div>
 
-                        <section class="card hero only-new">
-                            <div class="drop" id="drop">
-                                <span class="drop-icon"
-                                    ><svg class="ic">
-                                        <use href="#i-folder-up" /></svg
-                                ></span>
-                                <h2>
-                                    <span class="on-pointer"
-                                        >Drop a folder here</span
-                                    ><span class="on-touch"
-                                        >Your archive is empty</span
-                                    >
-                                </h2>
-                                <div class="drop-actions">
-                                    <a class="btn btn-primary" href="#"
-                                        ><svg class="ic">
-                                            <use href="#i-folder-open" /></svg
-                                        ><span class="on-pointer"
-                                            >Choose a folder</span
-                                        ><span class="on-touch"
-                                            >Choose files</span
-                                        ></a
-                                    >
-                                    <a class="link on-pointer" href="#"
-                                        >or pick files</a
-                                    >
+                        <div class="firstrun only-new" id="drop">
+                            <div class="ghost" aria-hidden="true">
+                                <div class="card storage">
+                                    <div class="storage-top">
+                                        <div>
+                                            <span
+                                                class="sk"
+                                                style="width: 56px"
+                                            ></span>
+                                            <span
+                                                class="sk"
+                                                style="
+                                                    width: 176px;
+                                                    height: 26px;
+                                                    margin-top: 12px;
+                                                    border-radius: 8px;
+                                                "
+                                            ></span>
+                                        </div>
+                                        <span
+                                            class="sk"
+                                            style="width: 148px"
+                                        ></span>
+                                    </div>
+                                    <span
+                                        class="sk"
+                                        style="height: 8px; margin-top: 18px"
+                                    ></span>
+                                    <div class="legend">
+                                        <span
+                                            class="sk"
+                                            style="width: 104px"
+                                        ></span>
+                                        <span
+                                            class="sk"
+                                            style="width: 88px"
+                                        ></span>
+                                        <span
+                                            class="sk"
+                                            style="width: 120px"
+                                        ></span>
+                                        <span
+                                            class="sk"
+                                            style="width: 76px"
+                                        ></span>
+                                    </div>
+                                </div>
+                                <div class="split">
+                                    <div class="card batches">
+                                        <div class="card-head">
+                                            <span
+                                                class="sk"
+                                                style="
+                                                    width: 124px;
+                                                    height: 14px;
+                                                "
+                                            ></span>
+                                            <span
+                                                class="sk"
+                                                style="
+                                                    width: 72px;
+                                                    height: 32px;
+                                                    border-radius: 8px;
+                                                "
+                                            ></span>
+                                        </div>
+                                        <div class="rows">
+                                            <div class="row">
+                                                <span class="sk cover"></span>
+                                                <span>
+                                                    <span
+                                                        class="sk"
+                                                        style="width: 168px"
+                                                    ></span>
+                                                    <span
+                                                        class="sk"
+                                                        style="
+                                                            width: 112px;
+                                                            margin-top: 10px;
+                                                        "
+                                                    ></span>
+                                                </span>
+                                                <span
+                                                    class="sk row-when"
+                                                    style="width: 72px"
+                                                ></span>
+                                                <span
+                                                    class="sk row-status"
+                                                    style="width: 84px"
+                                                ></span>
+                                            </div>
+                                            <div class="row">
+                                                <span class="sk cover"></span>
+                                                <span>
+                                                    <span
+                                                        class="sk"
+                                                        style="width: 168px"
+                                                    ></span>
+                                                    <span
+                                                        class="sk"
+                                                        style="
+                                                            width: 112px;
+                                                            margin-top: 10px;
+                                                        "
+                                                    ></span>
+                                                </span>
+                                                <span
+                                                    class="sk row-when"
+                                                    style="width: 72px"
+                                                ></span>
+                                                <span
+                                                    class="sk row-status"
+                                                    style="width: 84px"
+                                                ></span>
+                                            </div>
+                                            <div class="row">
+                                                <span class="sk cover"></span>
+                                                <span>
+                                                    <span
+                                                        class="sk"
+                                                        style="width: 168px"
+                                                    ></span>
+                                                    <span
+                                                        class="sk"
+                                                        style="
+                                                            width: 112px;
+                                                            margin-top: 10px;
+                                                        "
+                                                    ></span>
+                                                </span>
+                                                <span
+                                                    class="sk row-when"
+                                                    style="width: 72px"
+                                                ></span>
+                                                <span
+                                                    class="sk row-status"
+                                                    style="width: 84px"
+                                                ></span>
+                                            </div>
+                                            <div class="row">
+                                                <span class="sk cover"></span>
+                                                <span>
+                                                    <span
+                                                        class="sk"
+                                                        style="width: 168px"
+                                                    ></span>
+                                                    <span
+                                                        class="sk"
+                                                        style="
+                                                            width: 112px;
+                                                            margin-top: 10px;
+                                                        "
+                                                    ></span>
+                                                </span>
+                                                <span
+                                                    class="sk row-when"
+                                                    style="width: 72px"
+                                                ></span>
+                                                <span
+                                                    class="sk row-status"
+                                                    style="width: 84px"
+                                                ></span>
+                                            </div>
+                                        </div>
+                                    </div>
+                                    <div class="card retrievals">
+                                        <div class="card-head">
+                                            <span
+                                                class="sk"
+                                                style="
+                                                    width: 108px;
+                                                    height: 14px;
+                                                "
+                                            ></span>
+                                        </div>
+                                    </div>
                                 </div>
                             </div>
-                            <ol class="flow">
-                                <li>
-                                    <svg class="ic">
-                                        <use href="#i-upload" /></svg
-                                    >Upload
-                                </li>
-                                <li>
-                                    <svg class="ic">
-                                        <use href="#i-snowflake" /></svg
-                                    >Deep storage
-                                </li>
-                                <li>
-                                    <svg class="ic">
-                                        <use href="#i-rotate-cw" /></svg
-                                    >Restore within 48 hours
-                                </li>
-                            </ol>
-                        </section>
+
+                            <section class="card hero">
+                                <div class="drop">
+                                    <span class="drop-icon"
+                                        ><svg class="ic">
+                                            <use href="#i-folder-up" /></svg
+                                    ></span>
+                                    <h2>
+                                        <span class="on-pointer"
+                                            >Drop a folder here</span
+                                        ><span class="on-touch"
+                                            >Your archive is empty</span
+                                        >
+                                    </h2>
+                                    <div class="drop-actions">
+                                        <a class="btn btn-primary" href="#"
+                                            ><svg class="ic">
+                                                <use
+                                                    href="#i-folder-open"
+                                                /></svg
+                                            ><span class="on-pointer"
+                                                >Choose a folder</span
+                                            ><span class="on-touch"
+                                                >Choose files</span
+                                            ></a
+                                        >
+                                        <a class="link on-pointer" href="#"
+                                            >or pick files</a
+                                        >
+                                    </div>
+                                </div>
+                                <ol class="flow">
+                                    <li>
+                                        <svg class="ic">
+                                            <use href="#i-upload" /></svg
+                                        >Upload
+                                    </li>
+                                    <li>
+                                        <svg class="ic">
+                                            <use href="#i-snowflake" /></svg
+                                        >Deep storage
+                                    </li>
+                                    <li>
+                                        <svg class="ic">
+                                            <use href="#i-rotate-cw" /></svg
+                                        >Restore within 48 hours
+                                    </li>
+                                </ol>
+                            </section>
+                        </div>
 
                         <!-- ═════════ With data ═════════ -->
                         <div class="pagehead only-data">
