@@ -7,23 +7,27 @@ import { cn } from '@/lib/cn';
 import type { LucideIcon } from 'lucide-react';
 
 /**
- * The overview of an account with nothing in it yet (#606): one action, over
+ * The overview of an account with nothing in it yet (#606): one action, and
  * a faded outline of the dashboard it leads to.
  *
  * The outline is what keeps this a dashboard. Without it the page is an
  * upload prompt and nothing else, and reads as the upload page.
+ *
+ * From lg up the prompt floats over the outline. Below that the two are
+ * stacked, prompt first: floating only works while the card is small against
+ * the page. On a phone, or a tablet with the sidebar open, it is nearly as
+ * wide, so it covered the outline it sat on and the two read as one cluttered
+ * card.
  */
 export function DashboardFirstRun() {
     return (
-        <div className="relative">
+        // Below lg this fills what is left of the screen (the page makes
+        // itself a full-height column for it), and the outline takes
+        // whatever the prompt leaves.
+        <div className="relative max-lg:flex max-lg:min-h-0 max-lg:flex-1 max-lg:flex-col max-lg:gap-4 md:max-lg:gap-6">
             <DashboardOutline />
-            {/* On a phone the card is nearly as wide as the page, so it sits
-                over the list and leaves the storage outline clear above it
-                and a few rows showing below: centred, it covered both. A
-                short phone has no room for the rows, and it sits at the
-                bottom. */}
-            <Card className="absolute inset-x-3 bottom-3 gap-0 max-md:[@media(min-height:800px)]:bottom-24 overflow-hidden py-0 shadow-2xl ring-1 ring-foreground/5 md:inset-x-auto md:top-1/2 md:bottom-auto md:left-1/2 md:w-[min(32.5rem,calc(100%-2rem))] md:-translate-1/2">
-                <div className="relative isolate flex flex-col items-center overflow-hidden px-6 pt-10 pb-7 text-center">
+            <Card className="gap-0 overflow-hidden py-0 max-lg:order-first max-lg:shrink-0 lg:absolute lg:top-1/2 lg:left-1/2 lg:w-[min(32.5rem,calc(100%-2rem))] lg:-translate-1/2 lg:shadow-2xl lg:ring-1 lg:ring-foreground/5">
+                <div className="relative isolate flex flex-col items-center overflow-hidden px-6 pt-8 pb-6 text-center md:pt-10 md:pb-7">
                     <div
                         aria-hidden="true"
                         className="absolute inset-0 -z-10 bg-[radial-gradient(55%_85%_at_50%_0%,color-mix(in_oklab,var(--primary)_24%,transparent),transparent_72%)]"
@@ -43,16 +47,30 @@ export function DashboardFirstRun() {
                         Upload files
                     </Button>
                 </div>
-                <ol className="flex flex-wrap items-center justify-center gap-x-5 gap-y-2 border-t px-5 py-4 text-[13px] text-muted-foreground md:flex-nowrap md:gap-0 md:py-3.5">
+                {/* The three steps stay one joined row at every width, so
+                    they read as a sequence. Below lg that takes a column
+                    each, the label under its icon; from lg, one line. */}
+                <ol className="grid grid-cols-3 border-t px-3 py-4 text-[13px] text-muted-foreground max-md:text-xs md:px-5 lg:flex lg:items-center lg:justify-center lg:py-3.5">
                     {STEPS.map(({ label, Icon }, index) => (
-                        <li key={label} className="flex items-center gap-2">
+                        <li
+                            key={label}
+                            className="relative flex flex-col items-center gap-1.5 text-center max-lg:text-balance lg:flex-row lg:gap-2"
+                        >
                             {index > 0 && (
-                                <span
-                                    aria-hidden="true"
-                                    className="mr-2 ml-4 hidden h-px w-7 bg-foreground/20 md:block"
-                                />
+                                <>
+                                    <span
+                                        aria-hidden="true"
+                                        className="mr-2 ml-4 hidden h-px w-7 bg-foreground/20 lg:block"
+                                    />
+                                    {/* From the icon before to this one,
+                                        clear of both. */}
+                                    <span
+                                        aria-hidden="true"
+                                        className="absolute top-2 right-[calc(50%+1rem)] left-[calc(-50%+1rem)] h-px bg-foreground/20 lg:hidden"
+                                    />
+                                </>
                             )}
-                            <Icon className="size-3.5" />
+                            <Icon className="size-4 lg:size-3.5" />
                             {label}
                         </li>
                     ))}
@@ -80,11 +98,10 @@ function DashboardOutline() {
     return (
         <div
             aria-hidden="true"
-            // Below md it is cut to what is left of the screen (10rem is the
-            // app header, the greeting and the page's padding), so an empty
-            // account never scrolls through blank shapes. The floor keeps
-            // room for the prompt on a phone held sideways.
-            className="pointer-events-none flex flex-col gap-4 opacity-70 mask-[linear-gradient(#000_55%,rgb(0_0_0/0.2))] select-none max-md:max-h-[max(26rem,calc(100dvh-10rem))] max-md:overflow-hidden md:gap-6"
+            // Below lg it is cut to the screen and fades out to nothing, so
+            // an empty account never scrolls through blank shapes. The floor
+            // keeps some of it on a phone held sideways, where it scrolls.
+            className="pointer-events-none flex flex-col gap-4 opacity-70 mask-[linear-gradient(#000_55%,rgb(0_0_0/0.2))] select-none max-lg:min-h-40 max-lg:flex-1 max-lg:overflow-hidden max-lg:mask-[linear-gradient(#000_15%,transparent)] md:gap-6"
         >
             <OutlineCard className="p-6">
                 <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
@@ -108,20 +125,11 @@ function DashboardOutline() {
                         <Bar className="h-3.5 w-32" />
                         <Bar className="h-8 w-18 rounded-md" />
                     </div>
-                    <div className="mt-3">
+                    <div className="mt-3 divide-y">
                         {Array.from({ length: OUTLINE_ROWS }).map((_, i) => (
                             <div
                                 key={i}
-                                // More rows on a phone, enough to run off
-                                // the bottom of the screen under the prompt.
-                                // Each row carries the rule above it, so a
-                                // hidden row takes its rule with it: divide-y
-                                // would leave one under the last row showing.
-                                className={cn(
-                                    'grid grid-cols-[auto_minmax(0,1fr)] items-center gap-3 py-3.5 lg:grid-cols-[auto_minmax(0,1fr)_8rem_6rem]',
-                                    i > 0 && 'border-t',
-                                    i >= OUTLINE_ROWS_FROM_MD && 'md:hidden'
-                                )}
+                                className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-3 py-3.5 lg:grid-cols-[auto_minmax(0,1fr)_8rem_6rem]"
                             >
                                 <Bar className="size-10 rounded-md" />
                                 <div>
@@ -142,8 +150,7 @@ function DashboardOutline() {
     );
 }
 
-const OUTLINE_ROWS = 6;
-const OUTLINE_ROWS_FROM_MD = 4;
+const OUTLINE_ROWS = 4;
 
 interface OutlineProps {
     className?: string;

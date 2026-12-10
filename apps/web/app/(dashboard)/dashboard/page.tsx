@@ -6,6 +6,7 @@ import { Upload } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useSession } from '@/lib/auth/client';
+import { cn } from '@/lib/cn';
 import { countLabel } from '@/lib/format';
 import { useTRPC } from '@/lib/trpc/client';
 import {
@@ -78,7 +79,14 @@ export default function DashboardPage() {
             : null;
 
     return (
-        <div className="mx-auto max-w-7xl space-y-4 md:space-y-6">
+        <div
+            className={cn(
+                'mx-auto max-w-7xl space-y-4 md:space-y-6',
+                // Below lg the new-account view fills the screen exactly:
+                // a full-height column, its last child taking the rest.
+                isFirstRun && 'max-lg:flex max-lg:h-full max-lg:flex-col'
+            )}
+        >
             {/* On a phone the greeting takes the first line and the count
                 shares the second with Upload: side by side with the button,
                 a long name would wrap under it. */}
