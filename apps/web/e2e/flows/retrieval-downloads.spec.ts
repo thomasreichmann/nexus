@@ -230,12 +230,13 @@ test(
     async ({ page, seededDelivery }) => {
         await page.goto('/dashboard');
 
-        const card = page.getByText('Ready downloads');
-        await expect(card).toBeVisible();
+        const ready = page.getByRole('region', { name: 'Ready downloads' });
+        await expect(ready).toBeVisible();
 
-        await page
+        // Scoped: the batch has a row under Recent batches too, and that
+        // one opens the batch, not the download.
+        await ready
             .getByRole('link', { name: new RegExp(`${BATCH_NAME}.*3 files`) })
-            .first()
             .click();
 
         await expect(page).toHaveURL(

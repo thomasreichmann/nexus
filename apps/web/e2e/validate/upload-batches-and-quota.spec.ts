@@ -13,7 +13,7 @@
  *    (`${userId}/${batchId}/${fileId}/${name}`), `upload_batches` row created
  *    with fallback name `Upload YYYY-MM-DD HH:MM:SS`, `files.batch_id` set,
  *    `storage_usage` incremented by the file's bytes.
- *  - Dashboard "Storage Usage" widget renders after the upload.
+ *  - Dashboard "Storage" card renders after the upload.
  *  - Multi-file upload in one click (#268): both files land in a single
  *    `upload_batches` row and share the `${userId}/${batchId}/` key prefix.
  *  - Quota soft cap: with `storage_usage` parked at 105%, attempting an
@@ -132,14 +132,18 @@ test.describe('upload batches + storage quota', () => {
     );
 
     test(
-        'dashboard Storage Usage widget renders after upload',
+        'dashboard Storage card renders after upload',
         { tag: ['@page:/dashboard', '@uc:dashboard-storage-usage-widget'] },
         async ({ page }) => {
             await page.goto('/dashboard');
             await expect(
                 page.getByRole('heading', { name: /^welcome, .+/i })
             ).toBeVisible();
-            await expect(page.getByText('Storage Usage')).toBeVisible();
+            await expect(
+                page.locator('[data-slot="card-title"]', {
+                    hasText: 'Storage',
+                })
+            ).toBeVisible();
             await page.screenshot({
                 path: `${SCREENSHOTS}/03-dashboard.png`,
                 fullPage: true,

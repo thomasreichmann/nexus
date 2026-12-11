@@ -1,8 +1,4 @@
-import {
-    createFileRepo,
-    type StorageByCategory,
-    type DailyUploadVolume,
-} from '@nexus/db/repo/files';
+import { createFileRepo, type StorageByCategory } from '@nexus/db/repo/files';
 import { createStorageUsageRepo } from '@nexus/db/repo/storage-usage';
 import { resolvePlan, type PlanTier } from './constants';
 import type { Subscription } from '@nexus/db/repo/subscriptions';
@@ -43,16 +39,7 @@ async function getByType(db: DB, userId: string): Promise<StorageByCategory[]> {
     return fileRepo.sumStorageByMimeCategory(userId);
 }
 
-async function getUploadHistory(
-    db: DB,
-    userId: string
-): Promise<DailyUploadVolume[]> {
-    const fileRepo = createFileRepo(db);
-    return fileRepo.uploadHistoryByDay(userId, 30);
-}
-
 export const storageService = {
     getUsage,
     getByType,
-    getUploadHistory,
 } as const;

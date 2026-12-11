@@ -5,20 +5,18 @@ test.use({ userRole: 'user' });
 test.describe('Dashboard Pages', () => {
     test(
         'dashboard overview renders without console errors',
-        { tag: ['@page:/dashboard', '@uc:dashboard-widgets-render'] },
+        { tag: ['@page:/dashboard'] },
         async ({ page, consoleErrors }) => {
             await page.goto('/dashboard');
 
             // Heading includes user name only when authenticated. The run's
             // user signed up minutes ago, so it must not be welcomed "back"
-            // (#412).
+            // (#412). What sits under it depends on whether the account
+            // holds anything, and other specs empty and fill this shared
+            // user's library: dashboard-overview.spec.ts pins both views.
             await expect(
                 page.getByRole('heading', { name: /^welcome, .+/i })
             ).toBeVisible();
-            await expect(page.getByText('Storage Usage')).toBeVisible();
-            await expect(page.getByText('Storage by Type')).toBeVisible();
-            await expect(page.getByText('Upload History')).toBeVisible();
-            await expect(page.getByText('Recent Uploads')).toBeVisible();
 
             expect(consoleErrors).toEqual([]);
         }

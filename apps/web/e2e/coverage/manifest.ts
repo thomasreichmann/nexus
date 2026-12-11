@@ -215,21 +215,27 @@ export const USE_CASES: UseCaseEntry[] = [
     /* Dashboard overview                                                */
     /* ---------------------------------------------------------------- */
     {
+        id: 'dashboard-first-run',
+        title: 'An account with nothing in it gets one prompt to upload, not empty cards (#606)',
+        area: 'dashboard',
+        routes: ['/dashboard'],
+    },
+    {
         id: 'dashboard-widgets-render',
-        title: 'Overview widgets render (storage, history, retrievals)',
+        title: 'Overview cards render (storage by type, recent batches, retrievals) and a batch row opens its batch',
         area: 'dashboard',
         routes: ['/dashboard'],
     },
     {
         id: 'dashboard-storage-usage-widget',
-        title: 'Storage Usage widget reflects uploaded bytes',
+        title: 'Storage card reflects uploaded bytes',
         area: 'dashboard',
         routes: ['/dashboard'],
         manual: 'Needs a real upload to move the usage number; exercised by the validate tier',
     },
     {
-        id: 'dashboard-recent-uploads-status',
-        title: 'Recent Uploads shows the derived file status on desktop and mobile (#358, #413)',
+        id: 'dashboard-recent-batches-status',
+        title: 'Recent batches shows the derived status on desktop and mobile (#358, #413)',
         area: 'dashboard',
         routes: ['/dashboard'],
     },

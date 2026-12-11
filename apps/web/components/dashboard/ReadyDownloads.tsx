@@ -2,14 +2,13 @@
 
 import Link from 'next/link';
 import { useQuery } from '@tanstack/react-query';
-import { ArrowRight, PackageCheck } from 'lucide-react';
-import { Badge } from '@/components/ui/badge';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Skeleton } from '@/components/ui/skeleton';
+import { Download, PackageCheck } from 'lucide-react';
+import { buttonVariants } from '@/components/ui/button';
 import { cn } from '@/lib/cn';
-import { formatBytes, formatDate } from '@/lib/format';
+import { countLabel, formatBytes, formatDate } from '@/lib/format';
 import { useTRPC } from '@/lib/trpc/client';
 import { getLivePollOptions } from '@/lib/trpc/polling';
+import { STATUS_LABELS } from './file-browser/status';
 
 interface ReadyDownloadsProps {
     /**
@@ -51,62 +50,64 @@ export function ReadyDownloads({ isRestoreInFlight }: ReadyDownloadsProps) {
     if (!requests || requests.length === 0) return null;
 
     return (
-        <Card className="border-emerald-500/30">
-            <CardHeader className="pb-3">
-                <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-2">
-                        <PackageCheck className="size-4 text-emerald-500" />
-                        <CardTitle className="text-base">
-                            Ready downloads
-                        </CardTitle>
-                    </div>
-                    <Badge variant="secondary" className="text-xs">
-                        {requests.length} ready
-                    </Badge>
-                </div>
-            </CardHeader>
-            <CardContent className="space-y-3">
-                {requests.map((request) => (
-                    <Link
-                        key={request.requestId}
-                        href={`/dashboard/files?request=${request.requestId}`}
-                        className="flex items-center gap-3 rounded-lg border border-border bg-muted/50 p-3 transition-colors hover:bg-muted"
-                    >
-                        <div className="min-w-0 flex-1">
-                            {/* Named after the batch its files came from, when
-                                there's one: with two restores ready, the counts
-                                alone don't say which is which (#542). */}
-                            {request.batchName && (
-                                <p className="truncate text-sm font-medium">
-                                    {request.batchName}
-                                </p>
-                            )}
-                            {/* "archives", the same word the panel this links
-                                to uses — two spellings of one request's shape
-                                across two surfaces of one feature reads as two
-                                different things. */}
-                            <p
-                                className={cn(
-                                    'text-sm',
-                                    request.batchName
-                                        ? 'text-muted-foreground'
-                                        : 'font-medium'
-                                )}
-                            >
-                                {request.fileCount} files ·{' '}
+        // No heading of its own: every row says "Ready to download", and a
+        // title above one row was half the card's height (#606).
+        <section aria-label="Ready downloads" className="space-y-3">
+            {requests.map((request) => (
+                <Link
+                    key={request.requestId}
+                    href={`/dashboard/files?request=${request.requestId}`}
+                    className="flex flex-wrap items-center gap-x-3.5 gap-y-3 rounded-xl border border-emerald-500/30 bg-card bg-linear-to-r from-emerald-500/10 to-transparent to-55% px-4 py-3.5 shadow-sm outline-none transition-colors hover:border-emerald-500/60 focus-visible:ring-[3px] focus-visible:ring-ring/50"
+                >
+                    <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">
+                        <PackageCheck className="size-4.5" />
+                    </span>
+                    <span className="min-w-0 flex-1 basis-48">
+                        {/* Named after the batch its files came from, when
+                            there's one: with two restores ready, the counts
+                            alone don't say which is which (#542). */}
+                        {request.batchName && (
+                            <span className="block truncate text-sm font-semibold">
+                                {request.batchName}
+                            </span>
+                        )}
+                        {/* "archives", the same word the panel this links
+                            to uses — two spellings of one request's shape
+                            across two surfaces of one feature reads as two
+                            different things. */}
+                        <span className="block text-sm text-muted-foreground">
+                            <span className="font-medium text-emerald-600 dark:text-emerald-400">
+                                {STATUS_LABELS.available}
+                            </span>{' '}
+                            <span className="whitespace-nowrap">
+                                until {formatDate(request.expiresAt)}
+                            </span>
+                            {/* A line of their own on a phone: wrapped
+                                mid-run, the separator was left hanging at
+                                the end of the line above. */}
+                            <span className="max-sm:block">
+                                <span className="max-sm:hidden"> · </span>
+                                {countLabel(request.fileCount, 'file')} ·{' '}
                                 {formatBytes(request.totalBytes)}
                                 {request.partCount > 1 &&
                                     ` · ${request.partCount} archives`}
-                            </p>
-                            <p className="text-xs text-muted-foreground">
-                                Downloadable until{' '}
-                                {formatDate(request.expiresAt)}
-                            </p>
-                        </div>
-                        <ArrowRight className="size-4 shrink-0 text-muted-foreground" />
-                    </Link>
-                ))}
-            </CardContent>
-        </Card>
+                            </span>
+                        </span>
+                    </span>
+                    {/* Looks like the button, is part of the link: the parts
+                        are downloaded from the panel this opens, one click
+                        per archive. */}
+                    <span
+                        className={cn(
+                            buttonVariants({ variant: 'outline', size: 'sm' }),
+                            'w-full sm:w-auto'
+                        )}
+                    >
+                        <Download />
+                        Download
+                    </span>
+                </Link>
+            ))}
+        </section>
     );
 }

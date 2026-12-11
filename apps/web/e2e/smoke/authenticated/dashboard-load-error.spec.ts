@@ -1,8 +1,8 @@
 /**
  * #379 regression: a dashboard query that failed left its surface on the
- * loading placeholder (the sidebar's "Loading...", the Storage Usage
- * skeleton) or on a confident empty state ("0" files, "No files uploaded
- * yet"), and nothing on screen offered a way out short of a reload.
+ * loading placeholder (the sidebar's "Loading...", the Storage skeleton) or
+ * on a confident empty state (a zero file count, an empty list), and nothing
+ * on screen offered a way out short of a reload.
  *
  * The first, second and last test graduated from e2e/repro/: born red on
  * the live bug, flipped green by the #379 fix with no change to their
@@ -16,10 +16,26 @@
  * React Query retries a failed query 3x (~7s) before it settles into an
  * error, hence the 15s timeouts. No `consoleErrors` assertion: an aborted
  * request logs a network error by design.
+ *
+ * Its own user with one batch seeded (#606): an account whose library
+ * answers "no batches" gets the first-run view, which has none of these
+ * cards, and the shared smoke user's library is emptied by other specs.
  */
-import { test, expect } from '../../fixtures/authenticated';
+import {
+    deleteUserData,
+    insertFile,
+    insertUploadBatch,
+} from '@nexus/db/test-db';
+import { test as base, expect } from '../../fixtures';
+import { type TestUser } from '../../helpers/auth';
 import { failTrpcProcedure } from '../../helpers/trpc';
 import type { Locator, Page } from '@playwright/test';
+
+const SPEC_USER: TestUser = {
+    email: 'dashboard-load-error-e2e@test.local',
+    password: 'dashboard-load-error-e2e-password-123',
+    name: 'Dashboard Load Error E2E',
+};
 
 const TRPC_ROUTE = '**/api/trpc/**';
 const LOAD_ERROR = /couldn.t load/i;
@@ -27,7 +43,28 @@ const SETTLE_TIMEOUT = 15_000;
 // React Query's default: the first try and three retries.
 const ATTEMPTS_PER_FAILED_LOAD = 4;
 
-test.use({ userRole: 'user' });
+const test = base.extend<NonNullable<unknown>, { seededLibrary: void }>({
+    seededLibrary: [
+        async ({ db, dedicatedUser }, use) => {
+            const userId = dedicatedUser!.userId;
+            const batch = await insertUploadBatch(db, { userId });
+            await insertFile(db, { userId, batchId: batch.id });
+            await use();
+            await deleteUserData(db, userId);
+        },
+        { scope: 'worker', auto: true },
+    ],
+});
+
+// One worker for the file: smoke runs fullyParallel, and each worker would
+// provision the same dedicated user.
+test.describe.configure({ mode: 'default' });
+test.use({
+    dedicatedUserConfig: {
+        user: SPEC_USER,
+        statePath: 'e2e/.auth/dashboard-load-error.json',
+    },
+});
 
 test(
     'a failed dashboard load shows an error on every card, not a placeholder or an empty state',
@@ -44,43 +81,12 @@ test(
         });
 
         // Soft, so one run names every surface that is still wrong.
-        await expect
-            .soft(
-                card(page, 'Files Stored').getByText(LOAD_ERROR),
-                'Files Stored'
-            )
-            .toBeVisible();
-        await expect
-            .soft(
-                card(page, 'Storage Usage').getByText(LOAD_ERROR),
-                'Storage Usage'
-            )
-            .toBeVisible();
-        await expect
-            .soft(
-                card(page, 'Storage by Type').getByText(LOAD_ERROR),
-                'Storage by Type'
-            )
-            .toBeVisible();
-        await expect
-            .soft(
-                card(page, 'Upload History').getByText(LOAD_ERROR),
-                'Upload History'
-            )
-            .toBeVisible();
-        await expect
-            .soft(
-                card(page, 'Recent Uploads').getByText(LOAD_ERROR),
-                'Recent Uploads'
-            )
-            .toBeVisible();
-        // Two cards carry this title: the count and the list.
-        await expect
-            .soft(
-                card(page, 'Retrievals').getByText(LOAD_ERROR),
-                'both Retrievals cards'
-            )
-            .toHaveCount(2);
+        // One note a card, even where it reads two queries.
+        for (const title of ['Storage', 'Recent batches', 'Retrievals']) {
+            await expect
+                .soft(card(page, title).getByText(LOAD_ERROR), title)
+                .toHaveCount(1);
+        }
         await expect
             .soft(
                 page.getByRole('complementary').getByText(LOAD_ERROR),
@@ -96,28 +102,19 @@ test(
             .soft(page.getByText(/^Loading/), 'loading copy')
             .toHaveCount(0);
         await expect
-            .soft(page.getByText('No files uploaded yet'), 'empty files copy')
+            .soft(page.getByText('Your vault is empty'), 'first-run view')
             .toHaveCount(0);
         await expect
             .soft(
-                page.getByText('No uploads in the last 30 days'),
-                'empty history copy'
-            )
-            .toHaveCount(0);
-        await expect
-            .soft(
-                page.getByText('No active retrievals'),
+                page.getByText('Nothing is being retrieved'),
                 'empty retrievals copy'
             )
             .toHaveCount(0);
         await expect
-            .soft(page.getByText(/\d+ restoring/), 'retrievals badge count')
+            .soft(page.getByText(/\d+ retrieving/), 'retrievals badge count')
             .toHaveCount(0);
         await expect
-            .soft(
-                card(page, 'Files Stored').getByText('0', { exact: true }),
-                'zero file count'
-            )
+            .soft(page.getByText(/\d+ files? in \d+ batch/), 'file count')
             .toHaveCount(0);
     }
 );
@@ -136,8 +133,9 @@ test(
         await page.unroute(TRPC_ROUTE);
         await banner.getByRole('button', { name: 'Try again' }).click();
 
-        const usage = card(page, 'Storage Usage').getByText(/ of /);
-        await expect(usage).toBeVisible({ timeout: SETTLE_TIMEOUT });
+        await expect(usageFigure(page)).toBeVisible({
+            timeout: SETTLE_TIMEOUT,
+        });
         await expect(banner).toHaveCount(0);
         await expect(page.getByText(LOAD_ERROR)).toHaveCount(0);
         expect(documentLoads).toBe(0);
@@ -156,19 +154,16 @@ test(
         });
         await expect(
             card(page, 'Retrievals').getByText(LOAD_ERROR)
-        ).toHaveCount(2);
-        // Recent Uploads reads these retrievals to derive each file's
-        // status, so it can't answer without them either.
-        await expect(
-            card(page, 'Recent Uploads').getByText(LOAD_ERROR)
         ).toBeVisible();
 
-        // Those three and nothing else: the queries that answered are on
-        // screen.
-        await expect(page.getByText(LOAD_ERROR)).toHaveCount(3);
+        // That one and nothing else: the queries that answered are on
+        // screen. Recent batches gets each batch's status counted by the
+        // server, so it doesn't need the retrievals to answer.
+        await expect(page.getByText(LOAD_ERROR)).toHaveCount(1);
+        await expect(usageFigure(page)).toBeVisible();
         await expect(
-            card(page, 'Storage Usage').getByText(/ of /)
-        ).toBeVisible();
+            card(page, 'Recent batches').getByRole('listitem')
+        ).toHaveCount(1);
     }
 );
 
@@ -177,8 +172,9 @@ test(
     { tag: ['@page:/dashboard', '@uc:dashboard-load-error'] },
     async ({ page }) => {
         await page.goto('/dashboard');
-        const usage = card(page, 'Storage Usage').getByText(/ of /);
-        await expect(usage).toBeVisible({ timeout: SETTLE_TIMEOUT });
+        await expect(usageFigure(page)).toBeVisible({
+            timeout: SETTLE_TIMEOUT,
+        });
         await expect(page.locator('[data-slot="skeleton"]')).toHaveCount(0);
 
         const failures = await failTrpcProcedure(page, 'retrievals.listActive');
@@ -231,6 +227,11 @@ function loadErrorBanner(page: Page): Locator {
     return page
         .getByRole('alert')
         .filter({ hasText: /dashboard couldn.t be loaded/i });
+}
+
+/** "of 1 TB": the Storage card's quota, there once usage has loaded. */
+function usageFigure(page: Page): Locator {
+    return card(page, 'Storage').getByText(/^of /);
 }
 
 function card(page: Page, title: string): Locator {

@@ -208,7 +208,7 @@ function BatchCard({ batch, thumbnailUrls, onOpen, onIntent }: BatchCardProps) {
             onFocus={onIntent}
             aria-label={`Open ${batch.name}`}
             className={cn(
-                'relative block min-w-0 cursor-pointer overflow-hidden rounded-xl border bg-card p-0 text-left',
+                'relative block min-w-0 overflow-hidden rounded-xl border bg-card p-0 text-left',
                 'transition-[translate,border-color] duration-200 ease-[cubic-bezier(.2,0,0,1)]',
                 'hover:-translate-y-0.5 hover:border-foreground/25 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500',
                 batch.status === 'restoring' && 'border-blue-500/45',

@@ -56,7 +56,7 @@ export default defineScene<void>({
 
         // --- Dashboard: storage overview ---
         // The card titles render with the skeleton; wait for the data itself.
-        await stage.waitFor('text=Storage by Type');
+        await stage.waitFor('text=Recent batches');
         // Only the shared <Skeleton> pulses, so none left means every card
         // (and the sidebar's storage bar) has its data.
         await page.waitForFunction(
@@ -65,8 +65,8 @@ export default defineScene<void>({
             { timeout: 45_000 }
         );
         await stage.settle();
-        await stage.move(page.getByText('Storage by Type').first());
-        await stage.move(page.getByText('Storage Usage').first());
+        await stage.move(page.getByRole('img', { name: /^Storage by type/ }));
+        await stage.move(page.getByText('Recent batches').first());
 
         // --- Files: the library of shoots ---
         await stage.moveClick(navLink(page, 'Files'), 300);

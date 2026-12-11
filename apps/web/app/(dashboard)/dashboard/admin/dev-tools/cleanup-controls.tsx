@@ -95,7 +95,7 @@ export function CleanupControls({
                 <div className="flex gap-2">
                     <AlertDialog>
                         <AlertDialogTrigger
-                            className="h-8 flex-1 cursor-pointer rounded-md border border-border bg-background px-3 font-mono text-xs hover:bg-accent hover:text-accent-foreground disabled:pointer-events-none disabled:opacity-50"
+                            className="h-8 flex-1 rounded-md border border-border bg-background px-3 font-mono text-xs hover:bg-accent hover:text-accent-foreground disabled:pointer-events-none disabled:opacity-50"
                             disabled={!hasData || isAnyPending}
                         >
                             {isCleanPending ? (
@@ -131,7 +131,7 @@ export function CleanupControls({
 
                     <AlertDialog>
                         <AlertDialogTrigger
-                            className="h-8 flex-1 cursor-pointer rounded-md bg-destructive px-3 font-mono text-xs text-destructive-foreground hover:bg-destructive/90 disabled:pointer-events-none disabled:opacity-50"
+                            className="h-8 flex-1 rounded-md bg-destructive px-3 font-mono text-xs text-destructive-foreground hover:bg-destructive/90 disabled:pointer-events-none disabled:opacity-50"
                             disabled={!hasData || isAnyPending}
                         >
                             {cleanAllMutation.isPending ? (
