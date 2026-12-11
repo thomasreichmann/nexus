@@ -16,6 +16,24 @@ export interface TargetBatch extends BatchView {
     batchId: string;
 }
 
+/**
+ * Whether the user has a batch files could go into. Reads the picker's own
+ * first page, so asking before the dialog opens also warms it. The page's
+ * `total` won't do: it counts Ungrouped, which is never a target.
+ */
+export function useHasTargetBatch(): boolean {
+    const trpc = useTRPC();
+    const { data } = useInfiniteQuery(
+        trpc.files.listBatches.infiniteQueryOptions(
+            { limit: BATCH_PAGE_SIZE },
+            { getNextPageParam: (page) => page.nextCursor ?? undefined }
+        )
+    );
+    return (
+        data?.pages[0]?.batches.some((batch) => batch.batchId !== null) ?? false
+    );
+}
+
 interface BatchPickerProps {
     /** Never offered: the batch the files are in now. */
     excludeBatchId?: string | null;

@@ -45,6 +45,7 @@ import { describeTimeLeft } from '@/lib/upload/rate';
 import { getImagePreviewUrl } from '@/lib/upload/thumbnails';
 import { CancelUploadDialog } from './CancelUploadDialog';
 import { CappedSelectionDialog } from './CappedSelectionDialog';
+import { useHasTargetBatch } from './files-library/BatchPicker';
 import { MiddleTruncateName } from './MiddleTruncateName';
 import { UploadBatchSummary } from './UploadBatchSummary';
 import {
@@ -198,6 +199,10 @@ export function UploadZone() {
     // summary an honest "how much room is left" figure.
     const { data: usage } = useQuery(trpc.storage.getUsage.queryOptions());
 
+    // Asked at page load, not when the summary mounts, so the answer is
+    // usually in before files are picked and the toggle doesn't pop in late.
+    const hasTargetBatch = useHasTargetBatch();
+
     const totalSize = files.reduce((acc, f) => acc + f.size, 0);
     const pendingFiles = files.filter((f) => f.status === 'pending');
     const pausedCount = files.filter((f) => f.status === 'paused').length;
@@ -298,13 +303,13 @@ export function UploadZone() {
                         <div
                             className={cn(
                                 'flex shrink-0 items-center justify-center rounded-full bg-primary/10',
-                                isCompact ? 'h-9 w-9' : 'mb-4 h-16 w-16'
+                                isCompact ? 'size-9' : 'mb-4 size-16'
                             )}
                         >
                             <Upload
                                 className={cn(
                                     'text-primary',
-                                    isCompact ? 'h-4 w-4' : 'h-8 w-8'
+                                    isCompact ? 'size-4' : 'size-8'
                                 )}
                             />
                         </div>
@@ -421,7 +426,7 @@ export function UploadZone() {
                                 </Button>
                             )}
                         </div>
-                        <UploadBatchSummary />
+                        <UploadBatchSummary hasTargetBatch={hasTargetBatch} />
                         {hasActiveWave && (
                             <div className="mb-4 space-y-2 rounded-lg border border-border bg-muted/30 px-4 py-3">
                                 <div className="flex items-center justify-between gap-3 text-sm">

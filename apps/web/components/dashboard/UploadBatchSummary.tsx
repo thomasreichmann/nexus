@@ -16,13 +16,21 @@ import { useUploadDraft } from './useUpload';
 
 type SetDraft = (changes: Partial<UploadDraft>) => void;
 
+interface UploadBatchSummaryProps {
+    /** False hides the new/existing choice: with no batch to add to, it
+        only opened an empty dialog (#607). */
+    hasTargetBatch: boolean;
+}
+
 /**
  * The batch the Upload click makes (#454), shown before the click: the one
  * moment its name and grouping can still be changed without repairing them
  * in the library afterwards. Covers only the files that will join it, not
  * retries or resumed uploads, which keep the batch they had.
  */
-export function UploadBatchSummary() {
+export function UploadBatchSummary({
+    hasTargetBatch,
+}: UploadBatchSummaryProps) {
     const { draft, summary, setDraft } = useUploadDraft();
     const [isChoosing, setIsChoosing] = useState(false);
     if (summary.fileCount === 0) return null;
@@ -33,24 +41,26 @@ export function UploadBatchSummary() {
             aria-label="Batch"
             className="mb-4 space-y-3 rounded-lg border border-border bg-muted/30 px-4 py-3"
         >
-            <div
-                role="group"
-                aria-label="Upload into"
-                className="flex flex-wrap gap-2"
-            >
-                <TargetButton
-                    isActive={!draft.target}
-                    onClick={() => setDraft({ target: undefined })}
+            {(hasTargetBatch || draft.target !== undefined) && (
+                <div
+                    role="group"
+                    aria-label="Upload into"
+                    className="flex flex-wrap gap-2"
                 >
-                    New batch
-                </TargetButton>
-                <TargetButton
-                    isActive={draft.target !== undefined}
-                    onClick={() => setIsChoosing(true)}
-                >
-                    Existing batch…
-                </TargetButton>
-            </div>
+                    <TargetButton
+                        isActive={!draft.target}
+                        onClick={() => setDraft({ target: undefined })}
+                    >
+                        New batch
+                    </TargetButton>
+                    <TargetButton
+                        isActive={draft.target !== undefined}
+                        onClick={() => setIsChoosing(true)}
+                    >
+                        Existing batch…
+                    </TargetButton>
+                </div>
+            )}
             <ChooseBatchDialog
                 open={isChoosing}
                 onOpenChange={setIsChoosing}
