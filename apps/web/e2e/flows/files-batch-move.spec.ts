@@ -81,11 +81,11 @@ async function moveInto(
 }
 
 function moveDialog(page: Page): Locator {
-    return page.getByRole('alertdialog', { name: 'Move to batch' });
+    return page.getByRole('dialog', { name: 'Move to batch' });
 }
 
 function mergeDialog(page: Page): Locator {
-    return page.getByRole('alertdialog', { name: 'Merge into batch' });
+    return page.getByRole('dialog', { name: 'Merge into batch' });
 }
 
 test(

@@ -65,7 +65,7 @@ test(
 
         await page.getByRole('button', { name: 'Batch actions' }).click();
         await page.getByRole('menuitem', { name: 'Rename batch' }).click();
-        const dialog = page.getByRole('alertdialog', { name: 'Rename batch' });
+        const dialog = page.getByRole('dialog', { name: 'Rename batch' });
         const field = dialog.getByLabel('Name');
         await expect(field).toHaveValue(batch.name);
 

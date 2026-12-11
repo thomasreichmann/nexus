@@ -3,12 +3,12 @@
 import { useId, useRef, useState, type FormEvent } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import {
-    AlertDialog,
-    AlertDialogCancel,
-    AlertDialogFooter,
-    AlertDialogPopup,
-    AlertDialogTitle,
-} from '@/components/ui/alert-dialog';
+    Dialog,
+    DialogCancel,
+    DialogFooter,
+    DialogPopup,
+    DialogTitle,
+} from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -89,10 +89,10 @@ export function RenameBatchDialog({
     };
 
     return (
-        <AlertDialog open={open} onOpenChange={changeOpen}>
-            <AlertDialogPopup initialFocus={inputRef}>
+        <Dialog open={open} onOpenChange={changeOpen}>
+            <DialogPopup initialFocus={inputRef}>
                 <form onSubmit={submit} className="grid gap-4">
-                    <AlertDialogTitle>Rename batch</AlertDialogTitle>
+                    <DialogTitle>Rename batch</DialogTitle>
                     <div className="grid gap-2">
                         <Label htmlFor={inputId}>Name</Label>
                         <Input
@@ -104,16 +104,16 @@ export function RenameBatchDialog({
                             onFocus={(event) => event.currentTarget.select()}
                         />
                     </div>
-                    <AlertDialogFooter>
-                        <AlertDialogCancel disabled={rename.isPending}>
+                    <DialogFooter>
+                        <DialogCancel disabled={rename.isPending}>
                             Cancel
-                        </AlertDialogCancel>
+                        </DialogCancel>
                         <Button type="submit" disabled={!canSubmit}>
                             {rename.isPending ? 'Renaming…' : 'Rename'}
                         </Button>
-                    </AlertDialogFooter>
+                    </DialogFooter>
                 </form>
-            </AlertDialogPopup>
-        </AlertDialog>
+            </DialogPopup>
+        </Dialog>
     );
 }

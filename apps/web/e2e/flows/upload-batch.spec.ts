@@ -34,7 +34,7 @@ const getBatchSummary = (page: Page) =>
 
 async function pickExistingBatch(page: Page, name: string): Promise<void> {
     await page.getByRole('button', { name: 'Existing batch…' }).click();
-    const dialog = page.getByRole('alertdialog', { name: 'Add to a batch' });
+    const dialog = page.getByRole('dialog', { name: 'Add to a batch' });
     await dialog.getByRole('radio', { name }).check();
     await dialog.getByRole('button', { name: 'Add to batch' }).click();
     await expect(dialog).toBeHidden();

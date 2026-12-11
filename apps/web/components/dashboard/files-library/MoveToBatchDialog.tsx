@@ -3,13 +3,13 @@
 import { useRef, useState, type FormEvent } from 'react';
 import { useMutation } from '@tanstack/react-query';
 import {
-    AlertDialog,
-    AlertDialogCancel,
-    AlertDialogDescription,
-    AlertDialogFooter,
-    AlertDialogPopup,
-    AlertDialogTitle,
-} from '@/components/ui/alert-dialog';
+    Dialog,
+    DialogCancel,
+    DialogDescription,
+    DialogFooter,
+    DialogPopup,
+    DialogTitle,
+} from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { countLabel } from '@/lib/format';
 import { useInvalidateFileList } from '@/lib/hooks/useInvalidateFileList';
@@ -116,14 +116,14 @@ export function MoveToBatchDialog({
         : `${countLabel(fileIds.length, 'file')} from ${source.name} move to the batch you pick.`;
 
     return (
-        <AlertDialog open={open} onOpenChange={changeOpen}>
-            <AlertDialogPopup initialFocus={searchRef}>
+        <Dialog open={open} onOpenChange={changeOpen}>
+            <DialogPopup initialFocus={searchRef}>
                 <form onSubmit={submit} className="grid min-w-0 gap-4">
                     <div className="grid gap-1.5">
-                        <AlertDialogTitle>{copy.title}</AlertDialogTitle>
-                        <AlertDialogDescription className="wrap-break-word">
+                        <DialogTitle>{copy.title}</DialogTitle>
+                        <DialogDescription className="wrap-break-word">
                             {description}
-                        </AlertDialogDescription>
+                        </DialogDescription>
                     </div>
                     <BatchPicker
                         excludeBatchId={source.batchId}
@@ -131,16 +131,14 @@ export function MoveToBatchDialog({
                         onPick={(batch) => setTargetId(batch.batchId)}
                         searchRef={searchRef}
                     />
-                    <AlertDialogFooter>
-                        <AlertDialogCancel disabled={isPending}>
-                            Cancel
-                        </AlertDialogCancel>
+                    <DialogFooter>
+                        <DialogCancel disabled={isPending}>Cancel</DialogCancel>
                         <Button type="submit" disabled={!canSubmit}>
                             {isPending ? copy.pending : copy.submit}
                         </Button>
-                    </AlertDialogFooter>
+                    </DialogFooter>
                 </form>
-            </AlertDialogPopup>
-        </AlertDialog>
+            </DialogPopup>
+        </Dialog>
     );
 }
