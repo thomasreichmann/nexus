@@ -267,12 +267,20 @@ export function UploadZone() {
         getItemKey: (index) => files[index].id,
     });
 
+    // With a selection on the page the drop card steps aside: it shrinks to
+    // one row so the queue and its Upload button rise into view, and the
+    // change itself says the pick landed (#607).
+    const isCompact = files.length > 0;
+
     return (
         <div className="space-y-6">
             <Card
                 className={cn(
                     'border-2 border-dashed transition-colors',
-                    isDragOver ? 'border-primary bg-primary/5' : 'border-border'
+                    isDragOver
+                        ? 'border-primary bg-primary/5'
+                        : 'border-border',
+                    isCompact && 'py-0'
                 )}
             >
                 <CardContent className="p-0">
@@ -280,13 +288,36 @@ export function UploadZone() {
                         onDrop={handleDrop}
                         onDragOver={handleDragOver}
                         onDragLeave={handleDragLeave}
-                        className="flex flex-col items-center justify-center px-6 py-16"
+                        className={cn(
+                            'flex',
+                            isCompact
+                                ? 'flex-wrap items-center gap-3 px-4 py-3'
+                                : 'flex-col items-center justify-center px-6 py-16'
+                        )}
                     >
-                        <div className="mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-primary/10">
-                            <Upload className="h-8 w-8 text-primary" />
+                        <div
+                            className={cn(
+                                'flex shrink-0 items-center justify-center rounded-full bg-primary/10',
+                                isCompact ? 'h-9 w-9' : 'mb-4 h-16 w-16'
+                            )}
+                        >
+                            <Upload
+                                className={cn(
+                                    'text-primary',
+                                    isCompact ? 'h-4 w-4' : 'h-8 w-8'
+                                )}
+                            />
                         </div>
-                        <h3 className="mb-5 text-lg font-semibold">
-                            Drop files or folders here to upload
+                        <h3
+                            className={
+                                isCompact
+                                    ? 'min-w-0 flex-1 text-sm font-medium'
+                                    : 'mb-5 text-lg font-semibold'
+                            }
+                        >
+                            {isCompact
+                                ? 'Drop more files or folders'
+                                : 'Drop files or folders here to upload'}
                         </h3>
                         {/* Always rendered (hidden) as the non-Chromium fallback
                             and the programmatic seam for tests; the picker path
@@ -332,27 +363,49 @@ export function UploadZone() {
                             button lets them join the running wave.
                             Two controls because no browser picker takes both
                             files and folders; the folder one leads since it
-                            names the batch and can split by subfolder (#607). */}
-                        <div className="flex flex-col items-center gap-1">
-                            <Button onClick={handleBrowseFolder}>
-                                <FolderOpen />
-                                Choose folder
-                            </Button>
-                            <Button
-                                variant="link"
-                                size="sm"
-                                className="font-normal text-muted-foreground hover:text-foreground"
-                                onClick={handleBrowse}
-                            >
-                                or choose individual files
-                            </Button>
-                        </div>
+                            names the batch and can split by subfolder (#607).
+                            Compact, both are demoted: Upload is the page's
+                            primary action by then. */}
+                        {isCompact ? (
+                            <div className="flex items-center gap-2">
+                                <Button
+                                    variant="outline"
+                                    size="sm"
+                                    onClick={handleBrowseFolder}
+                                >
+                                    <FolderOpen />
+                                    Add folder
+                                </Button>
+                                <Button
+                                    variant="ghost"
+                                    size="sm"
+                                    onClick={handleBrowse}
+                                >
+                                    Add files
+                                </Button>
+                            </div>
+                        ) : (
+                            <div className="flex flex-col items-center gap-1">
+                                <Button onClick={handleBrowseFolder}>
+                                    <FolderOpen />
+                                    Choose folder
+                                </Button>
+                                <Button
+                                    variant="link"
+                                    size="sm"
+                                    className="font-normal text-muted-foreground hover:text-foreground"
+                                    onClick={handleBrowse}
+                                >
+                                    or choose individual files
+                                </Button>
+                            </div>
+                        )}
                     </div>
                 </CardContent>
             </Card>
 
             {files.length > 0 && (
-                <Card>
+                <Card className="animate-in duration-300 fade-in-0 slide-in-from-top-2">
                     <CardContent className="p-6">
                         <div className="mb-4 flex items-center justify-between">
                             <h3 className="font-semibold">
@@ -510,7 +563,17 @@ export function UploadZone() {
                                     })}
                             </div>
                         </div>
-                        <div className="mt-6 flex flex-col gap-4 border-t border-border pt-6 sm:flex-row sm:items-center sm:justify-between">
+                        {/* Pinned to the bottom of the scroll area while the
+                            card runs past it: the summary and list above are
+                            taller than a laptop window, and Upload must not
+                            need a scroll to reach (#607). The negative
+                            margins carry the card surface to its edges so
+                            rows don't show through beside the bar, and the
+                            negative `bottom` cancels the scroll area's p-6
+                            (dashboard layout `main`), which sticky insets
+                            are measured inside: at 0 the bar floats 24px up
+                            and rows show beneath it. */}
+                        <div className="sticky -bottom-6 z-10 -mx-6 mt-6 -mb-6 flex flex-col gap-4 border-t border-border bg-card px-6 py-6 sm:flex-row sm:items-center sm:justify-between">
                             <div className="space-y-1">
                                 <p className="text-sm">
                                     <span className="text-muted-foreground">
