@@ -203,15 +203,14 @@ export function UploadZone() {
     };
 
     const trpc = useTRPC();
-    // Cached by the sidebar's identical query most of the time; gives the
-    // summary an honest "how much room is left" figure.
+    // Cached by the sidebar's identical query most of the time; feeds the
+    // quota pre-flight below.
     const { data: usage } = useQuery(trpc.storage.getUsage.queryOptions());
 
     // Asked at page load, not when the summary mounts, so the answer is
     // usually in before files are picked and the toggle doesn't pop in late.
     const hasTargetBatch = useHasTargetBatch();
 
-    const totalSize = files.reduce((acc, f) => acc + f.size, 0);
     const pendingFiles = files.filter((f) => f.status === 'pending');
     const pausedCount = files.filter((f) => f.status === 'paused').length;
     // Both vault-check states (#401) sit outside `pendingFiles`, so the Upload
@@ -674,54 +673,33 @@ export function UploadZone() {
                             (dashboard layout `main`), which sticky insets
                             are measured inside: at 0 the bar floats 24px up
                             and rows show beneath it. */}
-                        <div className="sticky -bottom-6 z-10 -mx-6 mt-6 -mb-6 flex flex-col gap-4 border-t border-border bg-card px-6 py-6 sm:flex-row sm:items-center sm:justify-between">
-                            <div className="space-y-1">
-                                <p className="text-sm">
-                                    <span className="text-muted-foreground">
-                                        Total size:
-                                    </span>{' '}
-                                    <span className="font-medium">
-                                        {formatBytes(totalSize)}
-                                    </span>
-                                </p>
-                                {usage && (
-                                    <p className="text-sm">
-                                        <span className="text-muted-foreground">
-                                            Storage available:
-                                        </span>{' '}
-                                        <span className="font-medium">
-                                            {formatBytes(
-                                                Math.max(
-                                                    usage.quotaBytes -
-                                                        usage.usedBytes,
-                                                    0
-                                                )
-                                            )}
-                                        </span>
-                                    </p>
-                                )}
-                                {preflight === 'blocked' && (
-                                    <p className="text-sm text-destructive">
-                                        Not enough storage — these files need{' '}
-                                        {formatBytes(pendingBytes)}, but only{' '}
-                                        {formatBytes(availableBytes ?? 0)} is
-                                        available.
-                                    </p>
-                                )}
-                                {preflight === 'over-limit' && (
-                                    <p className="text-sm text-amber-600">
-                                        This upload will put you over your
-                                        storage limit.
-                                    </p>
-                                )}
-                                {preflight === 'near-limit' && (
-                                    <p className="text-sm text-amber-600">
-                                        This upload will use most of your
-                                        remaining storage.
-                                    </p>
-                                )}
-                            </div>
-                            <div className="flex flex-wrap items-center gap-3">
+                        <div className="sticky -bottom-6 z-10 -mx-6 mt-6 -mb-6 flex flex-col gap-4 border-t border-border bg-card px-6 py-4 sm:flex-row sm:items-center sm:justify-between">
+                            {preflight !== 'ok' && (
+                                <div>
+                                    {preflight === 'blocked' && (
+                                        <p className="text-sm text-destructive">
+                                            Not enough storage — these files
+                                            need {formatBytes(pendingBytes)},
+                                            but only{' '}
+                                            {formatBytes(availableBytes ?? 0)}{' '}
+                                            is available.
+                                        </p>
+                                    )}
+                                    {preflight === 'over-limit' && (
+                                        <p className="text-sm text-amber-600">
+                                            This upload will put you over your
+                                            storage limit.
+                                        </p>
+                                    )}
+                                    {preflight === 'near-limit' && (
+                                        <p className="text-sm text-amber-600">
+                                            This upload will use most of your
+                                            remaining storage.
+                                        </p>
+                                    )}
+                                </div>
+                            )}
+                            <div className="flex flex-wrap items-center gap-3 sm:ml-auto">
                                 {/* Persistent live region so the wave's
                                     outcome is announced, not just painted. */}
                                 <div aria-live="polite">

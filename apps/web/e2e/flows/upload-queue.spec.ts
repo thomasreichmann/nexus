@@ -43,9 +43,6 @@ test(
         await expect(
             page.getByRole('button', { name: 'Upload 2 files' })
         ).toBeVisible();
-        // The summary tells the user how much room they actually have,
-        // instead of the invented per-GB price it used to show.
-        await expect(page.getByText('Storage available:')).toBeVisible();
 
         // Remove one queued file.
         await page.getByRole('button', { name: 'Remove' }).first().click();
