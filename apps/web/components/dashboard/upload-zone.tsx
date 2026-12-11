@@ -9,6 +9,7 @@ import {
     Upload,
     X,
     FileIcon,
+    FolderOpen,
     CheckCircle,
     Loader2,
     AlertCircle,
@@ -284,12 +285,9 @@ export function UploadZone() {
                         <div className="mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-primary/10">
                             <Upload className="h-8 w-8 text-primary" />
                         </div>
-                        <h3 className="mb-2 text-lg font-semibold">
+                        <h3 className="mb-5 text-lg font-semibold">
                             Drop files or folders here to upload
                         </h3>
-                        <p className="mb-4 text-sm text-muted-foreground">
-                            or click to browse your computer
-                        </p>
                         {/* Always rendered (hidden) as the non-Chromium fallback
                             and the programmatic seam for tests; the picker path
                             below is what captures resumable handles. */}
@@ -331,16 +329,22 @@ export function UploadZone() {
                         />
                         {/* Deliberately enabled mid-wave (drag-drop always
                             was): added files queue as pending and the Upload
-                            button lets them join the running wave. */}
-                        <div className="flex flex-wrap items-center justify-center gap-3">
-                            <Button variant="outline" onClick={handleBrowse}>
-                                Browse files
+                            button lets them join the running wave.
+                            Two controls because no browser picker takes both
+                            files and folders; the folder one leads since it
+                            names the batch and can split by subfolder (#607). */}
+                        <div className="flex flex-col items-center gap-1">
+                            <Button onClick={handleBrowseFolder}>
+                                <FolderOpen />
+                                Choose folder
                             </Button>
                             <Button
-                                variant="outline"
-                                onClick={handleBrowseFolder}
+                                variant="link"
+                                size="sm"
+                                className="font-normal text-muted-foreground hover:text-foreground"
+                                onClick={handleBrowse}
                             >
-                                Browse folder
+                                or choose individual files
                             </Button>
                         </div>
                     </div>

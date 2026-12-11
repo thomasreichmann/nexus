@@ -48,6 +48,13 @@ test.describe('Dashboard Pages', () => {
             await expect(
                 page.getByText('Drop files or folders here to upload')
             ).toBeVisible();
+            // One leading picker and one quiet alternative, not two twins (#607).
+            await expect(
+                page.getByRole('button', { name: 'Choose folder' })
+            ).toBeVisible();
+            await expect(
+                page.getByRole('button', { name: 'or choose individual files' })
+            ).toBeVisible();
 
             expect(consoleErrors).toEqual([]);
         }
