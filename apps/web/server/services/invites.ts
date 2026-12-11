@@ -7,6 +7,7 @@ import {
 import { env } from '@/lib/env';
 import { InvalidStateError, NotFoundError } from '@/server/errors';
 import { logger } from '@/server/lib/logger';
+import { SPONSORED_DEFAULT_STORAGE_LIMIT } from '@/server/services/constants';
 import { emailService } from '@/server/services/email';
 import type { DB } from '@nexus/db';
 
@@ -61,6 +62,10 @@ async function createInvite(
             await emailService.sendInviteEmail({
                 to: invite.email,
                 inviteUrl: url,
+                // The same fallback redemption applies, so the email
+                // promises what the account will actually get.
+                storageLimit:
+                    invite.storageLimit ?? SPONSORED_DEFAULT_STORAGE_LIMIT,
                 expiresAt: invite.expiresAt,
             });
         } catch (err) {

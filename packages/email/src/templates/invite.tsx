@@ -3,12 +3,18 @@ import { EmailLayout } from './_layout';
 import { Callout, CalloutStrong } from './components/callout';
 import { ClockIcon } from './components/icons';
 import { LinkFallback } from './components/link-fallback';
-import { formatEmailDateTime } from './format';
+import { formatEmailBytes, formatEmailDateTime } from './format';
 import { button, buttonSection, heading, intro, introStrong } from './styles';
 import { colors } from './theme';
 
 export interface InviteEmailProps {
     inviteUrl: string;
+    /**
+     * Bytes the invite grants, already resolved: the caller applies the
+     * sponsored default when the invite carries no override, so the email
+     * never has to know what that default is.
+     */
+    storageLimit: number;
     /** Invites may be open-ended; the expiry callout renders only when set. */
     expiresAt: Date | null;
 }
@@ -18,27 +24,35 @@ export interface InviteEmailProps {
  * message — subject, preview, body — reads and tests as one unit, and a copy
  * change can't drift between the inbox line and the body.
  */
-export function inviteSubject(): string {
-    return "You've been given free access to Nexus";
+export function inviteSubject({
+    storageLimit,
+}: Pick<InviteEmailProps, 'storageLimit'>): string {
+    return `You have ${formatEmailBytes(storageLimit)} of free storage on Nexus`;
 }
 
-export function InviteEmail({ inviteUrl, expiresAt }: InviteEmailProps) {
+export function InviteEmail({
+    inviteUrl,
+    storageLimit,
+    expiresAt,
+}: InviteEmailProps) {
     return (
         <EmailLayout
-            preview="Accept your invite to start archiving your files"
+            preview="No card needed. Create your account and start uploading."
             footer={<LinkFallback url={inviteUrl} />}
         >
-            <Heading style={heading}>You&apos;ve been invited</Heading>
+            <Heading style={heading}>You&apos;re invited to Nexus</Heading>
             <Text style={intro}>
-                You&apos;ve been given free access to{' '}
-                <strong style={introStrong}>Nexus</strong> — deep storage for
-                the files you can&apos;t afford to lose. Accept your invite to
-                create an account and start archiving.
+                Nexus is long-term storage for the files you rarely open. Your
+                invite comes with{' '}
+                <strong style={introStrong}>
+                    {formatEmailBytes(storageLimit)}
+                </strong>
+                , free. Getting a file back takes up to 48 hours.
             </Text>
 
             <Section style={buttonSection}>
                 <Button style={button} href={inviteUrl}>
-                    Accept invite
+                    Create your account
                 </Button>
             </Section>
 
@@ -48,7 +62,7 @@ export function InviteEmail({ inviteUrl, expiresAt }: InviteEmailProps) {
                     <CalloutStrong>
                         {formatEmailDateTime(expiresAt)}
                     </CalloutStrong>
-                    . Accept it before then to claim your access.
+                    .
                 </Callout>
             )}
         </EmailLayout>

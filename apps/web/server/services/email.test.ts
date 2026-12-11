@@ -93,16 +93,17 @@ describe('email service', () => {
         const inviteOpts = {
             to: 'tester@example.com',
             inviteUrl: 'https://test.example/invite/abc123token',
+            storageLimit: 10 * 1024 ** 4,
             expiresAt: null,
         };
 
-        it('sends to the bound email with the free-access subject', async () => {
+        it('sends to the bound email with a subject naming the storage', async () => {
             await emailService.sendInviteEmail(inviteOpts);
 
             expect(mockEmail.send).toHaveBeenCalledOnce();
             const sent = mockEmail.send.mock.calls[0][0];
             expect(sent.to).toBe('tester@example.com');
-            expect(sent.subject).toContain('free access to Nexus');
+            expect(sent.subject).toContain('10 TB of free storage');
             expect(sent.react).toBeDefined();
         });
 

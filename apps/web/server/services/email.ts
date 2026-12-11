@@ -62,7 +62,7 @@ async function sendInviteEmail(opts: SendInviteEmailOptions): Promise<void> {
     try {
         await email.send({
             to,
-            subject: email.templates.inviteSubject(),
+            subject: email.templates.inviteSubject(props),
             react: createElement(email.templates.InviteEmail, props),
         });
     } catch (err) {
