@@ -4,12 +4,15 @@ import type React from 'react';
 import { memo, useState, useCallback, useEffect, useMemo, useRef } from 'react';
 import Link from 'next/link';
 import { useQuery } from '@tanstack/react-query';
-import { useVirtualizer } from '@tanstack/react-virtual';
+import { defaultRangeExtractor, useVirtualizer } from '@tanstack/react-virtual';
 import {
     Upload,
     X,
     FileIcon,
+    Files,
+    Folder,
     FolderOpen,
+    ChevronRight,
     CheckCircle,
     Loader2,
     AlertCircle,
@@ -24,7 +27,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Progress } from '@/components/ui/progress';
 import { cn } from '@/lib/cn';
-import { formatBytes } from '@/lib/format';
+import { countLabel, formatBytes, formatCount } from '@/lib/format';
 import { captureEvent } from '@/lib/posthog/client';
 import { PostHogEvent } from '@/lib/posthog/events';
 import { useTRPC } from '@/lib/trpc/client';
@@ -41,6 +44,11 @@ import {
 import { MAX_FILES_PER_DROP } from '@/lib/upload/limits';
 import { summarizeWave } from '@/lib/upload/parts';
 import { preflightQuota } from '@/lib/upload/preflight';
+import {
+    buildQueueItems,
+    LOOSE_GROUP_KEY,
+    type QueueGroup,
+} from '@/lib/upload/queueGroups';
 import { describeTimeLeft } from '@/lib/upload/rate';
 import { getImagePreviewUrl } from '@/lib/upload/thumbnails';
 import { CancelUploadDialog } from './CancelUploadDialog';
@@ -263,14 +271,53 @@ export function UploadZone() {
     // with the selection (#390), and neither may the DOM — reconciling 500
     // mounted rows is what melted this page. Overscan is generous so small
     // selections (a dozen rows) render fully.
+    // Rows are the folder headers and, under the open ones, their files
+    // (#607). Only the groups the user toggled are remembered; the rest
+    // follow the size rule in `buildQueueItems`.
+    const [collapseChoices, setCollapseChoices] = useState<
+        ReadonlyMap<string, boolean>
+    >(new Map());
+    const queueItems = buildQueueItems(files, collapseChoices);
+    const setGroupCollapsed = useCallback(
+        (key: string, isCollapsed: boolean) =>
+            setCollapseChoices((prev) => new Map(prev).set(key, isCollapsed)),
+        []
+    );
+    // The header of the folder at the top of the window stays pinned there
+    // while its files scroll, so a long folder never loses its name or its
+    // fold control. It is the last header at or above the first visible row.
+    const findPinnedHeaderIndex = (firstVisibleIndex: number) => {
+        for (let index = firstVisibleIndex; index >= 0; index--) {
+            if (queueItems[index]?.kind === 'group') return index;
+        }
+        return undefined;
+    };
     const listScrollRef = useRef<HTMLDivElement>(null);
     const rowVirtualizer = useVirtualizer({
-        count: files.length,
+        count: queueItems.length,
         getScrollElement: () => listScrollRef.current,
-        estimateSize: () => 78,
+        estimateSize: (index) => (queueItems[index].kind === 'group' ? 56 : 78),
         overscan: 12,
-        getItemKey: (index) => files[index].id,
+        // The pinned header has usually scrolled out of the rendered window,
+        // so it is added back: nothing can pin a row that isn't mounted.
+        rangeExtractor: (range) => {
+            const indexes = defaultRangeExtractor(range);
+            const pinned = findPinnedHeaderIndex(range.startIndex);
+            return pinned === undefined || indexes.includes(pinned)
+                ? indexes
+                : [pinned, ...indexes];
+        },
+        getItemKey: (index) => {
+            const item = queueItems[index];
+            return item.kind === 'group'
+                ? `group:${item.group.key}`
+                : item.file.id;
+        },
     });
+
+    const pinnedHeaderIndex = findPinnedHeaderIndex(
+        rowVirtualizer.range?.startIndex ?? 0
+    );
 
     // With a selection on the page the drop card steps aside: it shrinks to
     // one row so the queue and its Upload button rise into view, and the
@@ -530,7 +577,56 @@ export function UploadZone() {
                                 {rowVirtualizer
                                     .getVirtualItems()
                                     .map((virtualRow) => {
-                                        const file = files[virtualRow.index];
+                                        const item =
+                                            queueItems[virtualRow.index];
+                                        if (item.kind === 'group') {
+                                            const isPinned =
+                                                virtualRow.index ===
+                                                pinnedHeaderIndex;
+                                            return (
+                                                <div
+                                                    key={virtualRow.key}
+                                                    ref={
+                                                        rowVirtualizer.measureElement
+                                                    }
+                                                    data-index={
+                                                        virtualRow.index
+                                                    }
+                                                    data-testid="upload-queue-group"
+                                                    // Pinned, it leaves the
+                                                    // virtualizer's absolute
+                                                    // layout and sticks to
+                                                    // the top instead. The
+                                                    // card surface keeps the
+                                                    // rows passing beneath
+                                                    // from showing through.
+                                                    className={cn(
+                                                        'bg-card pb-3',
+                                                        isPinned
+                                                            ? 'sticky top-0 z-10'
+                                                            : 'absolute inset-x-0 top-0'
+                                                    )}
+                                                    style={
+                                                        isPinned
+                                                            ? undefined
+                                                            : {
+                                                                  transform: `translateY(${virtualRow.start}px)`,
+                                                              }
+                                                    }
+                                                >
+                                                    <UploadQueueGroupHeader
+                                                        group={item.group}
+                                                        isCollapsed={
+                                                            item.isCollapsed
+                                                        }
+                                                        onToggle={
+                                                            setGroupCollapsed
+                                                        }
+                                                    />
+                                                </div>
+                                            );
+                                        }
+                                        const file = item.file;
                                         return (
                                             <div
                                                 key={file.id}
@@ -841,6 +937,63 @@ const UploadQueueRow = memo(function UploadQueueRow({
         </div>
     );
 });
+
+interface UploadQueueGroupHeaderProps {
+    group: QueueGroup;
+    isCollapsed: boolean;
+    onToggle: (key: string, isCollapsed: boolean) => void;
+}
+
+/**
+ * A folder of the selection: its path as dropped, how much it holds, and a
+ * click to fold its files away. Carries the group's upload and failure
+ * counts, so a folded folder still says how it is doing.
+ */
+function UploadQueueGroupHeader({
+    group,
+    isCollapsed,
+    onToggle,
+}: UploadQueueGroupHeaderProps) {
+    const isLoose = group.key === LOOSE_GROUP_KEY;
+    const GroupIcon = isLoose ? Files : Folder;
+    return (
+        <button
+            type="button"
+            aria-expanded={!isCollapsed}
+            onClick={() => onToggle(group.key, !isCollapsed)}
+            className="flex w-full cursor-pointer items-center gap-2 rounded-lg bg-muted/50 px-3 py-2.5 text-left text-sm transition-colors outline-none hover:bg-muted focus-visible:ring-[3px] focus-visible:ring-ring/50"
+        >
+            <ChevronRight
+                className={cn(
+                    'size-4 shrink-0 text-muted-foreground transition-transform',
+                    !isCollapsed && 'rotate-90'
+                )}
+            />
+            <GroupIcon className="size-4 shrink-0 text-muted-foreground" />
+            <span className="min-w-0 flex-1">
+                {isLoose ? (
+                    <span className="font-medium">Individual files</span>
+                ) : (
+                    <MiddleTruncateName
+                        name={group.key}
+                        className="font-medium"
+                    />
+                )}
+            </span>
+            <span className="shrink-0 text-muted-foreground tabular-nums">
+                {group.completedCount > 0
+                    ? `${formatCount(group.completedCount)} of ${countLabel(group.fileCount, 'file')} uploaded`
+                    : `${countLabel(group.fileCount, 'file')} · ${formatBytes(group.totalBytes)}`}
+                {group.errorCount > 0 && (
+                    <span className="text-destructive">
+                        {' '}
+                        · {formatCount(group.errorCount)} failed
+                    </span>
+                )}
+            </span>
+        </button>
+    );
+}
 
 interface QueueNoticeBarProps {
     icon: React.ReactNode;

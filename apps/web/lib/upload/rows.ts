@@ -36,6 +36,9 @@ export interface UploadFile {
     // Raw bytes when attached this session — drives the upload zone's local
     // blob previews. Null for rows restored after a reload until re-attached.
     previewFile?: File | null;
+    // Where the file sat in what was dropped (`PickedFile.folderPath`), the
+    // dropped folder's own name included. The queue list groups by it.
+    folderPath?: string;
 }
 
 /** A queue row as the engine sees it: the public shape plus upload state. */
@@ -56,10 +59,9 @@ export interface UploadRow extends UploadFile {
     // Folder gesture that queued this row, when it came from one. Consulted
     // only for rows still awaiting a batch — it names the batch they land in.
     folderOrigin?: FolderOrigin;
-    // Where the file sat in what was dropped (`PickedFile.folderPath`), and
-    // the part of it the server stores (#405), resolved at the Upload click
-    // with the batch and kept for a retry, which re-inits the file.
-    folderPath?: string;
+    // The part of `folderPath` the server stores (#405), resolved at the
+    // Upload click with the batch and kept for a retry, which re-inits the
+    // file.
     subpath?: string;
     uploadId?: string;
     chunkSize?: number;

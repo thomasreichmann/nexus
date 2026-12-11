@@ -291,6 +291,7 @@ function toPublicUploadFile(row: UploadRow): UploadFile {
             isQuickResumable: row.isQuickResumable,
             isDuplicate: row.isDuplicate,
             previewFile: row.file,
+            folderPath: row.folderPath,
         };
         publicRowCache.set(row, cached);
     }

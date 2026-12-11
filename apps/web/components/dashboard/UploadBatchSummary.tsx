@@ -5,7 +5,6 @@ import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { cn } from '@/lib/cn';
 import { countLabel, formatBytes } from '@/lib/format';
 import type { DraftSummary } from '@/lib/upload/batchPlan';
 import { MAX_BATCH_NAME_LENGTH } from '@/lib/upload/limits';
@@ -94,7 +93,6 @@ export function UploadBatchSummary({
                     One batch per subfolder
                 </label>
             )}
-            <FolderOutline summary={summary} />
         </section>
     );
 }
@@ -162,60 +160,6 @@ function BatchIdentity({
                 </p>
             )}
         </div>
-    );
-}
-
-interface FolderOutlineProps {
-    summary: DraftSummary;
-}
-
-// The batch's top-level folders, folded away by default: a whole library
-// drop can hold dozens.
-function FolderOutline({ summary }: FolderOutlineProps) {
-    if (summary.folders.length === 0) return null;
-    return (
-        <details className="text-sm">
-            <summary className="cursor-pointer text-muted-foreground">
-                Show folders
-            </summary>
-            <ul aria-label="Folders" className="mt-2 grid gap-1">
-                {summary.folders.map((folder) => (
-                    <FolderLine
-                        key={folder.name}
-                        name={folder.name}
-                        fileCount={folder.fileCount}
-                    />
-                ))}
-                {summary.topLevelFileCount > 0 && (
-                    <FolderLine
-                        name="Top level"
-                        fileCount={summary.topLevelFileCount}
-                        isMuted
-                    />
-                )}
-            </ul>
-        </details>
-    );
-}
-
-interface FolderLineProps {
-    name: string;
-    fileCount: number;
-    isMuted?: boolean;
-}
-
-function FolderLine({ name, fileCount, isMuted = false }: FolderLineProps) {
-    return (
-        <li className="flex min-w-0 justify-between gap-3">
-            <span
-                className={cn('truncate', isMuted && 'text-muted-foreground')}
-            >
-                {name}
-            </span>
-            <span className="shrink-0 text-muted-foreground tabular-nums">
-                {countLabel(fileCount, 'file')}
-            </span>
-        </li>
     );
 }
 

@@ -17,6 +17,7 @@ import {
     UPLOAD_PAGE_URL,
     uploadSpecUser,
 } from '../helpers/uploadPage';
+import { fileName } from '../helpers/table';
 import { stubS3Puts, writeFolderTree } from '../helpers/uploadStubs';
 import type { Page } from '@playwright/test';
 
@@ -172,10 +173,20 @@ test(
             await expect(
                 summary.getByText(/^4 files · .+ · in 2 folders$/)
             ).toBeVisible();
-            await summary.getByText('Show folders').click();
-            await expect(
-                summary.getByRole('list', { name: 'Folders' })
-            ).toContainText('Silva2 files');
+            // The list groups by folder as dropped, a folder above its
+            // subfolders, and a header folds its files away.
+            const groups = page.getByTestId('upload-queue-group');
+            await expect(groups).toHaveText([
+                /library.*1 file/,
+                /library\/Costa.*1 file/,
+                /library\/Silva.*1 file/,
+                /library\/Silva\/RAW.*1 file/,
+            ]);
+            await expect(fileName(page, 'IMG_0003.txt')).toBeVisible();
+            await groups.nth(1).getByRole('button').click();
+            await expect(page.getByText('IMG_0003.txt')).toHaveCount(0);
+            await groups.nth(1).getByRole('button').click();
+            await expect(fileName(page, 'IMG_0003.txt')).toBeVisible();
             await summary
                 .getByRole('checkbox', { name: 'One batch per subfolder' })
                 .click();
