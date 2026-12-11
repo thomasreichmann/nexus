@@ -48,6 +48,10 @@ test.describe('Dashboard Pages', () => {
             await expect(
                 page.getByText('Drop files or folders here to upload')
             ).toBeVisible();
+            // The archival note sits behind this, not in cards below (#607).
+            await expect(
+                page.getByRole('button', { name: 'About archival storage' })
+            ).toBeVisible();
             // One leading picker and one quiet alternative, not two twins (#607).
             await expect(
                 page.getByRole('button', { name: 'Choose folder' })
