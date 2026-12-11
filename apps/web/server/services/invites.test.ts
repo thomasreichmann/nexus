@@ -28,6 +28,7 @@ vi.mock('@/server/services/email', () => ({
 }));
 
 import { NotFoundError, InvalidStateError } from '@/server/errors';
+import { SPONSORED_DEFAULT_STORAGE_LIMIT } from './constants';
 import { inviteService } from './invites';
 
 describe('inviteService.createInvite', () => {
@@ -124,8 +125,26 @@ describe('inviteService.createInvite', () => {
         expect(hoisted.sendInviteEmail).toHaveBeenCalledWith({
             to: 'tester@example.com',
             inviteUrl: `https://test.example/invite/${TEST_INVITE_TOKEN}`,
+            storageLimit: SPONSORED_DEFAULT_STORAGE_LIMIT,
             expiresAt,
         });
+    });
+
+    it("emails the invite's own storage limit when it overrides the default", async () => {
+        const storageLimit = 2 * 1024 ** 4;
+        mocks.returning.mockResolvedValue([
+            createInviteFixture({ email: 'tester@example.com', storageLimit }),
+        ]);
+
+        await inviteService.createInvite(db, {
+            createdBy: TEST_ADMIN_USER_ID,
+            email: 'tester@example.com',
+            storageLimit,
+        });
+
+        expect(hoisted.sendInviteEmail).toHaveBeenCalledWith(
+            expect.objectContaining({ storageLimit })
+        );
     });
 
     it('does not send an email for an unbound invite', async () => {

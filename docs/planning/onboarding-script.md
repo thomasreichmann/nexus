@@ -11,7 +11,7 @@ Most founders ruin their first onboarding sessions by talking too much, fixing t
 ## Pre-session prep
 
 - Confirm tester has brought a real archive — ideally 50GB+ of files they care about, not test files
-- Their invite created at `/dashboard/admin/invites` with their email filled in, sent shortly before the session so Task 1 starts from their inbox (subject: "You've been given free access to Nexus"). Sponsored access means no plan choice and no checkout, and sign-up has no email-confirmation step
+- Their invite created at `/dashboard/admin/invites` with their email filled in, sent shortly before the session so Task 1 starts from their inbox (subject: "You have 10 TB of free storage on Nexus", with the invite's own storage amount). Sponsored access means no plan choice and no checkout, and sign-up has no email-confirmation step
 - Recording set up (with consent)
 - Notepad open for verbatim quotes
 - Your fix-it instinct disabled. You will see things break. That is data, not a problem.
