@@ -8,7 +8,13 @@ import { resetUserData } from '@nexus/db/test-db';
 import { MAX_CONCURRENT_FILES } from '@/lib/upload/limits';
 import { test, expect } from '../fixtures';
 import { batchCard } from '../helpers/fileBrowser';
-import { UPLOAD_PAGE_URL, uploadSpecUser } from '../helpers/uploadPage';
+import {
+    expectAllUploaded,
+    UPLOAD_PAGE_URL,
+    uploadingNowRows,
+    uploadOutcome,
+    uploadSpecUser,
+} from '../helpers/uploadPage';
 import { makeTextFiles, stubS3Puts } from '../helpers/uploadStubs';
 import type { Page } from '@playwright/test';
 
@@ -41,27 +47,23 @@ test(
 
         // The button state belongs to the wave, not to each file: once the
         // first file lands there are still four in flight and three queued, and
-        // an "Uploading…" that dipped between files would re-render the Upload
-        // button here.
+        // an uploading state that dipped between files would re-render the
+        // Upload button here.
         await expect(
-            page.getByText('Uploaded', { exact: true }).first()
+            page.getByText(
+                new RegExp(`Uploading — [1-9]\\d* of ${files.length} files`)
+            )
         ).toBeVisible({ timeout: 30_000 });
         await expect(
             page.getByRole('button', { name: /^Upload \d+ files?$/ })
         ).toHaveCount(0);
 
-        await expect(page.getByText('Uploaded', { exact: true })).toHaveCount(
-            files.length,
-            { timeout: 30_000 }
-        );
+        await expectAllUploaded(page, files.length);
 
-        // A clean wave earns the success line and a route to the files it
-        // just created — the page is not a dead end.
+        // A clean wave earns its result and a route to the batch it just
+        // made — the page is not a dead end.
         await expect(
-            page.getByText('All files uploaded successfully!')
-        ).toBeVisible();
-        await expect(
-            page.getByRole('link', { name: 'View files' })
+            uploadOutcome(page).getByRole('link', { name: 'View batch' })
         ).toBeVisible();
 
         // More than one PUT open at a time (the whole point), never more than
@@ -113,21 +115,27 @@ test(
             .getByRole('button', { name: `Upload ${first.length} files` })
             .click();
 
-        // The pool takes four; the overflow rows say they're waiting and
-        // stay removable while they wait.
-        await expect(page.getByText('Waiting to upload').first()).toBeVisible({
+        // The pool takes four, each with a row of its own above the list.
+        await expect(uploadingNowRows(page)).toHaveCount(MAX_CONCURRENT_FILES, {
             timeout: 15_000,
         });
         // The wave is guaranteed live here (2s holds), so this is where the
         // aggregate header is assertable without racing the wave's end: the
         // per-row bars are useless at 50+ rows, the header is the summary.
-        // Full phrase, so only the header line matches (its inner spans and
-        // the "Uploading..." button each hold fragments).
+        // Full phrase, so only the header line matches (its inner spans
+        // each hold fragments).
         await expect(
             page.getByText(
                 new RegExp(`Uploading — \\d+ of ${first.length} files`)
             )
         ).toBeVisible();
+        // The list folds to a line per folder once submitted; opened, the
+        // overflow rows say they're waiting and stay removable while they do.
+        await page
+            .getByTestId('upload-queue-group')
+            .getByRole('button')
+            .click();
+        await expect(page.getByText('Waiting to upload').first()).toBeVisible();
         await expect(
             page.getByRole('button', { name: 'Remove' }).first()
         ).toBeVisible();
@@ -137,10 +145,7 @@ test(
         await page.setInputFiles('[data-testid="file-input"]', late);
         await page.getByRole('button', { name: 'Upload 2 files' }).click();
 
-        await expect(page.getByText('Uploaded', { exact: true })).toHaveCount(
-            first.length + late.length,
-            { timeout: 60_000 }
-        );
+        await expectAllUploaded(page, first.length + late.length, 60_000);
         // Joining the wave respects the pool bound — no stampede.
         expect(puts.peak).toBeLessThanOrEqual(MAX_CONCURRENT_FILES);
     }
@@ -228,7 +233,9 @@ test(
         // The pill leads back to the same queue, mid-wave.
         await pill.click();
         await expect(page).toHaveURL(/\/dashboard\/upload/);
-        await expect(page.getByTestId('upload-queue-row')).toHaveCount(3);
+        await expect(page.getByTestId('upload-queue-group')).toContainText(
+            '3 files'
+        );
         await expect(page.getByText(/Uploading — 0 of 3 files/)).toBeVisible();
 
         // Let it finish while the user is elsewhere.
@@ -278,15 +285,12 @@ test(
         // Every unfinished row parks — the ones in flight and the ones still
         // queued behind them — so reconnect has a single set to resume.
         await expect(
-            page.getByText('Paused — waiting for your connection').first()
+            page.getByText(/Connection lost\. \d+ uploads? (is|are) paused/)
         ).toBeVisible({ timeout: 15_000 });
 
         await context.setOffline(false);
 
-        await expect(page.getByText('Uploaded', { exact: true })).toHaveCount(
-            files.length,
-            { timeout: 45_000 }
-        );
+        await expectAllUploaded(page, files.length, 45_000);
         // The resumed wave is still pool-bound, not a stampede of everything
         // that was paused.
         expect(puts.peak).toBeLessThanOrEqual(MAX_CONCURRENT_FILES);

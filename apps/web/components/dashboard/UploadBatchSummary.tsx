@@ -5,7 +5,6 @@ import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { cn } from '@/lib/cn';
 import { countLabel, formatBytes } from '@/lib/format';
 import type { DraftSummary } from '@/lib/upload/batchPlan';
 import { MAX_BATCH_NAME_LENGTH } from '@/lib/upload/limits';
@@ -16,13 +15,21 @@ import { useUploadDraft } from './useUpload';
 
 type SetDraft = (changes: Partial<UploadDraft>) => void;
 
+interface UploadBatchSummaryProps {
+    /** False hides the new/existing choice: with no batch to add to, it
+        only opened an empty dialog (#607). */
+    hasTargetBatch: boolean;
+}
+
 /**
  * The batch the Upload click makes (#454), shown before the click: the one
  * moment its name and grouping can still be changed without repairing them
  * in the library afterwards. Covers only the files that will join it, not
  * retries or resumed uploads, which keep the batch they had.
  */
-export function UploadBatchSummary() {
+export function UploadBatchSummary({
+    hasTargetBatch,
+}: UploadBatchSummaryProps) {
     const { draft, summary, setDraft } = useUploadDraft();
     const [isChoosing, setIsChoosing] = useState(false);
     if (summary.fileCount === 0) return null;
@@ -33,24 +40,26 @@ export function UploadBatchSummary() {
             aria-label="Batch"
             className="mb-4 space-y-3 rounded-lg border border-border bg-muted/30 px-4 py-3"
         >
-            <div
-                role="group"
-                aria-label="Upload into"
-                className="flex flex-wrap gap-2"
-            >
-                <TargetButton
-                    isActive={!draft.target}
-                    onClick={() => setDraft({ target: undefined })}
+            {(hasTargetBatch || draft.target !== undefined) && (
+                <div
+                    role="group"
+                    aria-label="Upload into"
+                    className="flex flex-wrap gap-2"
                 >
-                    New batch
-                </TargetButton>
-                <TargetButton
-                    isActive={draft.target !== undefined}
-                    onClick={() => setIsChoosing(true)}
-                >
-                    Existing batch…
-                </TargetButton>
-            </div>
+                    <TargetButton
+                        isActive={!draft.target}
+                        onClick={() => setDraft({ target: undefined })}
+                    >
+                        New batch
+                    </TargetButton>
+                    <TargetButton
+                        isActive={draft.target !== undefined}
+                        onClick={() => setIsChoosing(true)}
+                    >
+                        Existing batch…
+                    </TargetButton>
+                </div>
+            )}
             <ChooseBatchDialog
                 open={isChoosing}
                 onOpenChange={setIsChoosing}
@@ -84,7 +93,6 @@ export function UploadBatchSummary() {
                     One batch per subfolder
                 </label>
             )}
-            <FolderOutline summary={summary} />
         </section>
     );
 }
@@ -152,60 +160,6 @@ function BatchIdentity({
                 </p>
             )}
         </div>
-    );
-}
-
-interface FolderOutlineProps {
-    summary: DraftSummary;
-}
-
-// The batch's top-level folders, folded away by default: a whole library
-// drop can hold dozens.
-function FolderOutline({ summary }: FolderOutlineProps) {
-    if (summary.folders.length === 0) return null;
-    return (
-        <details className="text-sm">
-            <summary className="cursor-pointer text-muted-foreground">
-                Show folders
-            </summary>
-            <ul aria-label="Folders" className="mt-2 grid gap-1">
-                {summary.folders.map((folder) => (
-                    <FolderLine
-                        key={folder.name}
-                        name={folder.name}
-                        fileCount={folder.fileCount}
-                    />
-                ))}
-                {summary.topLevelFileCount > 0 && (
-                    <FolderLine
-                        name="Top level"
-                        fileCount={summary.topLevelFileCount}
-                        isMuted
-                    />
-                )}
-            </ul>
-        </details>
-    );
-}
-
-interface FolderLineProps {
-    name: string;
-    fileCount: number;
-    isMuted?: boolean;
-}
-
-function FolderLine({ name, fileCount, isMuted = false }: FolderLineProps) {
-    return (
-        <li className="flex min-w-0 justify-between gap-3">
-            <span
-                className={cn('truncate', isMuted && 'text-muted-foreground')}
-            >
-                {name}
-            </span>
-            <span className="shrink-0 text-muted-foreground tabular-nums">
-                {countLabel(fileCount, 'file')}
-            </span>
-        </li>
     );
 }
 

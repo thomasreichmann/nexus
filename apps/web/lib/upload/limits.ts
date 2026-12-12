@@ -82,3 +82,10 @@ export const MAX_FILES_PER_DROP = 50_000;
  * A bigger drop just costs more round trips.
  */
 export const MAX_FILES_PER_VAULT_LOOKUP = 5000;
+
+/**
+ * Files one delete call may name: the router's `MAX_BULK_FILE_IDS`. A
+ * cancelled upload removing what it had already sent (#607) can hold more
+ * than that, so it deletes in calls of this size.
+ */
+export const MAX_FILES_PER_DELETE = 10_000;

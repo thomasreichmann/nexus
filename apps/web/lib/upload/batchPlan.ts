@@ -19,6 +19,8 @@ export interface UploadChoices {
     name?: string;
     /** One of the user's batches to add the files to, not a new one. */
     targetBatchId?: string;
+    /** That batch's name, for the page to show where the files went. */
+    targetBatchName?: string;
     /** One batch per top-level subfolder of the one folder dropped. */
     isSplitBySubfolder?: boolean;
 }
@@ -33,6 +35,7 @@ export type BatchPlan =
     | {
           kind: 'existing';
           batchId: string;
+          name?: string;
           rows: UploadRow[];
           rootDepth: number;
       };
@@ -47,6 +50,48 @@ export function selectDraftRows(rows: UploadRow[]): UploadRow[] {
     return rows.filter(
         (row) => row.status === 'pending' && row.file && !row.batchId
     );
+}
+
+/**
+ * The rows a click leaves behind: the vault check hasn't answered for them
+ * yet, or found them already uploaded. They belong to the selection the
+ * click submits all the same, so it keeps a place in its batches for them
+ * (`findPlanFor`) in case they follow (#607).
+ */
+export function selectHeldRows(rows: UploadRow[]): UploadRow[] {
+    return rows.filter(
+        (row) =>
+            (row.status === 'checking' || row.status === 'duplicate') &&
+            row.file &&
+            !row.batchId
+    );
+}
+
+/**
+ * The batch among `plans` a held row would have gone to had the click sent
+ * it: the one its own folder went to. Undefined when none is: the click
+ * made a batch of another folder, or split by subfolder and sent nothing
+ * from this row's.
+ */
+export function findPlanFor(
+    row: UploadRow,
+    plans: BatchPlan[]
+): BatchPlan | undefined {
+    return plans.find((plan) => {
+        // A batch that stands for no folder takes any file, whole path kept.
+        if (plan.rootDepth === 0) return true;
+        const peer = plan.rows[0];
+        if (peer?.folderOrigin?.gestureId !== row.folderOrigin?.gestureId) {
+            return false;
+        }
+        // One batch per subfolder: the row's own subfolder decides.
+        return plans.length === 1 || topFolderOf(row) === topFolderOf(peer);
+    });
+}
+
+// The folder a row sits in under the one that was dropped, null at its top.
+function topFolderOf(row: UploadRow): string | null {
+    return row.folderPath?.split('/')[1] ?? null;
 }
 
 /** The batches the click sends `rows` (from `selectDraftRows`) into. */
@@ -66,6 +111,7 @@ export function planBatches(
             {
                 kind: 'existing',
                 batchId: choices.targetBatchId,
+                name: choices.targetBatchName,
                 rows,
                 rootDepth,
             },

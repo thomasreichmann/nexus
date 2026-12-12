@@ -4,6 +4,10 @@ import { type VariantProps } from 'class-variance-authority';
 
 import { cn } from '@/lib/cn';
 import { buttonVariants } from '@/components/ui/button';
+import {
+    dialogBackdropClassName,
+    dialogPopupClassName,
+} from '@/components/ui/dialog';
 
 function AlertDialog({ ...props }: AlertDialogPrimitive.Root.Props) {
     return <AlertDialogPrimitive.Root data-slot="alert-dialog" {...props} />;
@@ -34,10 +38,7 @@ function AlertDialogBackdrop({
     return (
         <AlertDialogPrimitive.Backdrop
             data-slot="alert-dialog-backdrop"
-            className={cn(
-                'data-open:animate-in data-closed:animate-out data-closed:fade-out-0 data-open:fade-in-0 fixed inset-0 z-50 bg-black/50',
-                className
-            )}
+            className={cn(dialogBackdropClassName, className)}
             {...props}
         />
     );
@@ -53,10 +54,7 @@ function AlertDialogPopup({
             <AlertDialogBackdrop />
             <AlertDialogPrimitive.Popup
                 data-slot="alert-dialog-popup"
-                className={cn(
-                    'bg-background data-open:animate-in data-closed:animate-out data-closed:fade-out-0 data-open:fade-in-0 data-closed:zoom-out-95 data-open:zoom-in-95 fixed top-1/2 left-1/2 z-50 grid w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-4 rounded-lg border p-6 shadow-lg duration-200 sm:max-w-lg',
-                    className
-                )}
+                className={cn(dialogPopupClassName, className)}
                 {...props}
             >
                 {children}

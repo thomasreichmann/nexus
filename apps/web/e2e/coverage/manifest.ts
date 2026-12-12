@@ -666,6 +666,12 @@ export const USE_CASES: UseCaseEntry[] = [
         routes: ['/dashboard/upload'],
     },
     {
+        id: 'upload-cancel-wave',
+        title: 'Cancelling an upload partway deletes what it had uploaded, or keeps it when asked',
+        area: 'upload',
+        routes: ['/dashboard/upload'],
+    },
+    {
         id: 'upload-multipart',
         title: 'Multipart upload for files >100MB',
         area: 'upload',

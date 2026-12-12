@@ -36,6 +36,16 @@ export interface UploadFile {
     // Raw bytes when attached this session — drives the upload zone's local
     // blob previews. Null for rows restored after a reload until re-attached.
     previewFile?: File | null;
+    // Where the file sat in what was dropped (`PickedFile.folderPath`), the
+    // dropped folder's own name included. The queue list groups by it.
+    folderPath?: string;
+    // Session batch the file belongs to — set once per Upload click and kept
+    // across failures so a retry/resume rejoins the same batch.
+    batchId?: string;
+    // That batch's name as the click made or found it, for the page to say
+    // what an upload produced (#607). Unknown for a row restored after a
+    // reload: only the id is persisted.
+    batchName?: string;
 }
 
 /** A queue row as the engine sees it: the public shape plus upload state. */
@@ -50,16 +60,12 @@ export interface UploadRow extends UploadFile {
     // Identity field a reopened handle must match before we trust it to resume.
     lastModified?: number;
     fileId?: string;
-    // Session batch the file belongs to — set once per Upload click and kept
-    // across failures so a retry/resume rejoins the same batch.
-    batchId?: string;
     // Folder gesture that queued this row, when it came from one. Consulted
     // only for rows still awaiting a batch — it names the batch they land in.
     folderOrigin?: FolderOrigin;
-    // Where the file sat in what was dropped (`PickedFile.folderPath`), and
-    // the part of it the server stores (#405), resolved at the Upload click
-    // with the batch and kept for a retry, which re-inits the file.
-    folderPath?: string;
+    // The part of `folderPath` the server stores (#405), resolved at the
+    // Upload click with the batch and kept for a retry, which re-inits the
+    // file.
     subpath?: string;
     uploadId?: string;
     chunkSize?: number;

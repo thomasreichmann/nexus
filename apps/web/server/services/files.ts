@@ -125,6 +125,24 @@ async function extendBatch(
     return { batchId: batch.id };
 }
 
+/**
+ * Cancel upload (#607): the files the user stopped waiting for come off
+ * their batch's expectation, so it isn't reported as short of them.
+ */
+async function shrinkBatch(
+    db: DB,
+    userId: string,
+    { batchId, removedFileCount }: { batchId: string; removedFileCount: number }
+): Promise<CreateBatchResult> {
+    const batch = await createUploadBatchRepo(db).expectFewerFiles(
+        userId,
+        batchId,
+        removedFileCount
+    );
+    if (!batch) throw new NotFoundError('UploadBatch', batchId);
+    return { batchId: batch.id };
+}
+
 interface InitiateUploadResult {
     fileId: string;
     uploadUrl: string;
@@ -762,6 +780,7 @@ async function mergeBatch(
 export const fileService = {
     createBatch,
     extendBatch,
+    shrinkBatch,
     initiateUpload,
     confirmUpload,
     initiateMultipartUpload,

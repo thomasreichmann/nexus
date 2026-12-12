@@ -2,13 +2,13 @@
 
 import { useRef, useState } from 'react';
 import {
-    AlertDialog,
-    AlertDialogCancel,
-    AlertDialogDescription,
-    AlertDialogFooter,
-    AlertDialogPopup,
-    AlertDialogTitle,
-} from '@/components/ui/alert-dialog';
+    Dialog,
+    DialogCancel,
+    DialogDescription,
+    DialogFooter,
+    DialogPopup,
+    DialogTitle,
+} from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { BatchPicker, type TargetBatch } from './files-library/BatchPicker';
 
@@ -37,24 +37,25 @@ export function ChooseBatchDialog({
     }
 
     return (
-        <AlertDialog open={open} onOpenChange={onOpenChange}>
-            <AlertDialogPopup initialFocus={searchRef}>
+        <Dialog open={open} onOpenChange={onOpenChange}>
+            <DialogPopup initialFocus={searchRef}>
                 <div className="grid min-w-0 gap-4">
                     <div className="grid gap-1.5">
-                        <AlertDialogTitle>Add to a batch</AlertDialogTitle>
-                        <AlertDialogDescription>
+                        <DialogTitle>Add to a batch</DialogTitle>
+                        <DialogDescription>
                             The files you upload join the batch you pick.
-                        </AlertDialogDescription>
+                        </DialogDescription>
                     </div>
                     <BatchPicker
                         pickedId={picked?.batchId ?? null}
                         onPick={setPicked}
                         searchRef={searchRef}
                     />
-                    <AlertDialogFooter>
-                        <AlertDialogCancel>Cancel</AlertDialogCancel>
-                        {/* A plain button: AlertDialogAction also asks to
-                            close, which the caller would read as a dismissal. */}
+                    <DialogFooter>
+                        <DialogCancel>Cancel</DialogCancel>
+                        {/* A plain button, not a Close part: that also asks
+                            to close, which the caller would read as a
+                            dismissal. */}
                         <Button
                             disabled={picked === null}
                             onClick={() => {
@@ -65,9 +66,9 @@ export function ChooseBatchDialog({
                         >
                             Add to batch
                         </Button>
-                    </AlertDialogFooter>
+                    </DialogFooter>
                 </div>
-            </AlertDialogPopup>
-        </AlertDialog>
+            </DialogPopup>
+        </Dialog>
     );
 }

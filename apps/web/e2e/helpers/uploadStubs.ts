@@ -39,6 +39,11 @@ export interface StubS3PutsOptions {
      * needs (to click Cancel, or go offline) and writes nothing to S3.
      */
     stall?: boolean;
+    /**
+     * With `stall`: still answer the one file whose URL contains this
+     * string, so a wave can be held with part of it uploaded.
+     */
+    stallExcept?: string;
 }
 
 const CORS_HEADERS = {
@@ -79,7 +84,10 @@ export async function stubS3Puts(
 
         // Never answered: the connection stays open for as long as the test
         // needs it, and only a browser-side abort settles it.
-        if (options.stall) return;
+        const isExempt =
+            options.stallExcept !== undefined &&
+            route.request().url().includes(options.stallExcept);
+        if (options.stall && !isExempt) return;
 
         try {
             if (options.holdMs) {
