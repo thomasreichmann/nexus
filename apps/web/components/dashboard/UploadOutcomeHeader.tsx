@@ -57,6 +57,7 @@ export function UploadOutcomeHeader({
     return (
         <div
             data-testid="upload-outcome"
+            data-tone={tone}
             className="mb-4 flex animate-in flex-col gap-4 duration-300 fade-in-0 slide-in-from-bottom-1 sm:flex-row sm:items-center"
         >
             <div

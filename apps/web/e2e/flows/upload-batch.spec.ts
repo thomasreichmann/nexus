@@ -12,6 +12,7 @@ import {
 } from '@nexus/db/test-db';
 import { test, expect } from '../fixtures';
 import {
+    expectAllUploaded,
     FILE_A,
     FILE_B,
     UPLOAD_PAGE_URL,
@@ -45,10 +46,7 @@ async function uploadAndWait(page: Page, fileCount: number): Promise<void> {
     await page
         .getByRole('button', { name: `Upload ${fileCount} files` })
         .click();
-    await expect(page.getByText('Uploaded', { exact: true })).toHaveCount(
-        fileCount,
-        { timeout: 30_000 }
-    );
+    await expectAllUploaded(page, fileCount);
 }
 
 test(

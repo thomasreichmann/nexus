@@ -6,7 +6,13 @@
 import { resetUserData } from '@nexus/db/test-db';
 import { test, expect } from '../fixtures';
 import { folderRows, openBatch } from '../helpers/fileBrowser';
-import { FILE_A, UPLOAD_PAGE_URL, uploadSpecUser } from '../helpers/uploadPage';
+import {
+    expectAllUploaded,
+    FILE_A,
+    FILE_B,
+    UPLOAD_PAGE_URL,
+    uploadSpecUser,
+} from '../helpers/uploadPage';
 import { stubS3Puts, writeFolderTree } from '../helpers/uploadStubs';
 
 // One worker for the file, so it signs up one user rather than one per worker
@@ -45,15 +51,14 @@ test(
             await page.goto(UPLOAD_PAGE_URL);
             await page.setInputFiles('[data-testid="folder-input"]', tree.dir);
             await page.getByRole('button', { name: 'Upload 2 files' }).click();
-            await expect(
-                page.getByText('Uploaded', { exact: true })
-            ).toHaveCount(2, { timeout: 30_000 });
+            await expectAllUploaded(page, 2);
             expect(puts.total).toBe(2);
 
             // Second drop of the same folder: both rows land flagged, nothing
-            // is submittable, and the server never hears about them.
+            // is submittable, and the server never hears about them. It is a
+            // new selection: the rows the first upload finished have left.
             await page.setInputFiles('[data-testid="folder-input"]', tree.dir);
-            await expect(page.getByText('Selected Files (4)')).toBeVisible();
+            await expect(page.getByText('Selected Files (2)')).toBeVisible();
             await expect(
                 page.getByText('2 files are already in your vault — skipped')
             ).toBeVisible();
@@ -90,13 +95,9 @@ test(
                 })
             ).toHaveCount(2);
 
-            // A click from idle starts its wave clean (#399): the first
-            // wave's rows leave the queue, and the copies upload on their own.
+            // The copies upload on their own.
             await page.getByRole('button', { name: 'Upload 2 files' }).click();
-            await expect(page.getByText('Selected Files (2)')).toBeVisible();
-            await expect(
-                page.getByText('Uploaded', { exact: true })
-            ).toHaveCount(2, { timeout: 30_000 });
+            await expectAllUploaded(page, 2);
             expect(puts.total).toBe(4);
             expect(await countRows()).toHaveLength(4);
 
@@ -104,6 +105,62 @@ test(
         } finally {
             await tree.cleanup();
         }
+    }
+);
+
+// Once the selection is submitted, a skipped file the user wants after all
+// follows it (#607). It used to go back to the Upload button, which turned
+// the page into a second selection mid-upload: a batch name to fill in and a
+// click that put the file in a batch of its own.
+test(
+    'Upload anyway after the click sends the skipped file into the batch just made',
+    { tag: ['@page:/dashboard/upload', '@uc:upload-duplicate-skip'] },
+    async ({ page, db, seedUserId }) => {
+        await stubS3Puts(page);
+        await page.goto(UPLOAD_PAGE_URL);
+        await page.setInputFiles('[data-testid="file-input"]', [FILE_A]);
+        await page.getByRole('button', { name: 'Upload 1 file' }).click();
+        await expectAllUploaded(page, 1);
+
+        // One file the vault holds and one it doesn't: only the new one is
+        // submitted.
+        await page.setInputFiles('[data-testid="file-input"]', [
+            FILE_A,
+            FILE_B,
+        ]);
+        await expect(
+            page.getByText('1 file is already in your vault — skipped')
+        ).toBeVisible();
+        await page.getByRole('button', { name: 'Upload 1 file' }).click();
+        await expectAllUploaded(page, 1);
+
+        await page.getByRole('button', { name: 'Upload all anyway' }).click();
+
+        // It uploads at once, with nothing left for the user to submit.
+        await expectAllUploaded(page, 2);
+        await expect(
+            page.getByRole('button', { name: /^Upload \d/ })
+        ).toHaveCount(0);
+        await expect(
+            page.getByRole('textbox', { name: 'Batch name' })
+        ).toHaveCount(0);
+
+        // Two clicks, two batches: the copy joined the second, which now
+        // expects it.
+        const batches = await db.query.uploadBatches.findMany({
+            where: (b, { eq }) => eq(b.userId, seedUserId),
+            orderBy: (b, { asc }) => asc(b.createdAt),
+        });
+        expect(batches.map((b) => b.expectedFileCount)).toEqual([1, 2]);
+        const files = await db.query.files.findMany({
+            where: (f, { eq }) => eq(f.userId, seedUserId),
+        });
+        expect(
+            files
+                .filter((f) => f.batchId === batches[1].id)
+                .map((f) => f.name)
+                .sort()
+        ).toEqual([FILE_A.name, FILE_B.name]);
     }
 );
 
@@ -135,9 +192,7 @@ test(
             await page.setInputFiles('[data-testid="folder-input"]', tree.dir);
             await page.getByRole('button', { name: 'Upload 2 files' }).click();
 
-            await expect(
-                page.getByText('Uploaded', { exact: true })
-            ).toHaveCount(2, { timeout: 30_000 });
+            await expectAllUploaded(page, 2);
 
             const batches = await db.query.uploadBatches.findMany({
                 where: (b, { eq }) => eq(b.userId, seedUserId),
@@ -185,9 +240,7 @@ test(
             await page.goto(UPLOAD_PAGE_URL);
             await page.setInputFiles('[data-testid="folder-input"]', tree.dir);
             await page.getByRole('button', { name: 'Upload 3 files' }).click();
-            await expect(
-                page.getByText('Uploaded', { exact: true })
-            ).toHaveCount(3, { timeout: 30_000 });
+            await expectAllUploaded(page, 3);
 
             const files = await db.query.files.findMany({
                 where: (f, { eq }) => eq(f.userId, seedUserId),
@@ -242,9 +295,7 @@ test(
             await expect(page.getByText('Selected Files (2)')).toBeVisible();
 
             await page.getByRole('button', { name: 'Upload 2 files' }).click();
-            await expect(
-                page.getByText('Uploaded', { exact: true })
-            ).toHaveCount(2, { timeout: 30_000 });
+            await expectAllUploaded(page, 2);
 
             const batches = await db.query.uploadBatches.findMany({
                 where: (b, { eq }) => eq(b.userId, seedUserId),

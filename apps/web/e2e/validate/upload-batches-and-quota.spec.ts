@@ -33,6 +33,11 @@ import { MAX_CONCURRENT_FILES } from '@/lib/upload/limits';
 import { test, expect } from '../fixtures';
 import { REGULAR_USER } from '../helpers/auth';
 import { fileName } from '../helpers/table';
+import {
+    expectAllUploaded,
+    failedRows,
+    uploadOutcome,
+} from '../helpers/uploadPage';
 import { makeTextFiles } from '../helpers/uploadStubs';
 import type { Connection } from '@nexus/db/test-db';
 
@@ -85,11 +90,7 @@ test.describe('upload batches + storage quota', () => {
             await page
                 .getByRole('button', { name: /^Upload \d+ files?$/ })
                 .click();
-            await expect(
-                page.getByText('Uploaded', { exact: true })
-            ).toBeVisible({
-                timeout: 30_000,
-            });
+            await expectAllUploaded(page, 1);
             await page.screenshot({
                 path: `${SCREENSHOTS}/02-after-upload.png`,
                 fullPage: true,
@@ -225,9 +226,7 @@ test.describe('upload batches + storage quota', () => {
             await page
                 .getByRole('button', { name: /^Upload \d+ files?$/ })
                 .click();
-            await expect(
-                page.getByText('Uploaded', { exact: true })
-            ).toHaveCount(filesToUpload.length, { timeout: 30_000 });
+            await expectAllUploaded(page, filesToUpload.length);
             await page.screenshot({
                 path: `${SCREENSHOTS}/07-multi-after-upload.png`,
                 fullPage: true,
@@ -300,13 +299,15 @@ test.describe('upload batches + storage quota', () => {
                 .getByRole('button', { name: /^Upload \d+ files?$/ })
                 .click();
 
-            // UploadZone renders a Retry button + inline error on rejection.
+            // The rejected file is listed as needing attention, with its
+            // retry, and the result says nothing uploaded.
             await expect(
-                page.getByRole('button', { name: 'Retry upload' })
+                failedRows(page).getByRole('button', { name: 'Retry' })
             ).toBeVisible({ timeout: 15_000 });
-            await expect(
-                page.getByText('Uploaded', { exact: true })
-            ).toHaveCount(0);
+            await expect(uploadOutcome(page)).toHaveAttribute(
+                'data-tone',
+                'failed'
+            );
 
             await page.screenshot({
                 path: `${SCREENSHOTS}/04-quota-rejected.png`,

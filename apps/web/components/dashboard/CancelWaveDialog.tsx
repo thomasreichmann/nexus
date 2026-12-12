@@ -82,6 +82,7 @@ export function CancelWaveDialog({
                 </AlertDialogDescription>
                 <label className="flex w-fit cursor-pointer items-center gap-2 text-sm">
                     <Checkbox
+                        aria-label="Keep the files already uploaded"
                         checked={keepUploaded}
                         onCheckedChange={setKeepUploaded}
                     />

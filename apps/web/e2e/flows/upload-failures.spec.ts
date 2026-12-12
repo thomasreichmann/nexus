@@ -8,7 +8,13 @@ import { resetUserData } from '@nexus/db/test-db';
 import { MAX_CONCURRENT_FILES } from '@/lib/upload/limits';
 import { test, expect } from '../fixtures';
 import { interceptTrpcCalls } from '../helpers/trpc';
-import { FILE_A, UPLOAD_PAGE_URL, uploadSpecUser } from '../helpers/uploadPage';
+import {
+    failedRows,
+    FILE_A,
+    UPLOAD_PAGE_URL,
+    uploadOutcome,
+    uploadSpecUser,
+} from '../helpers/uploadPage';
 import { makeTextFiles, stubS3Puts } from '../helpers/uploadStubs';
 
 // One worker for the file, so it signs up one user rather than one per worker
@@ -33,20 +39,22 @@ test(
         await page.setInputFiles('[data-testid="file-input"]', [FILE_A]);
         await page.getByRole('button', { name: 'Upload 1 file' }).click();
 
-        // First attempt fails → inline error + retry affordance.
-        await expect(
-            page.getByRole('button', { name: 'Retry upload' })
-        ).toBeVisible({ timeout: 15_000 });
+        // First attempt fails → the file is listed as needing attention,
+        // with its retry.
+        const retry = failedRows(page).getByRole('button', { name: 'Retry' });
+        await expect(retry).toBeVisible({ timeout: 15_000 });
+        await expect(uploadOutcome(page)).toHaveAttribute(
+            'data-tone',
+            'failed'
+        );
 
-        await page.getByRole('button', { name: 'Retry upload' }).click();
+        await retry.click();
 
         // Retry re-fires the same mutation (still intercepted → errors again).
         await expect
             .poll(() => uploadCalls.length, { timeout: 10_000 })
             .toBe(2);
-        await expect(
-            page.getByRole('button', { name: 'Retry upload' })
-        ).toBeVisible({ timeout: 15_000 });
+        await expect(retry).toBeVisible({ timeout: 15_000 });
     }
 );
 
@@ -66,26 +74,24 @@ test(
             .getByRole('button', { name: `Upload ${files.length} files` })
             .click();
 
-        // The failed row keeps its own error state and Retry affordance...
+        // The failed file keeps its own error state and Retry affordance...
+        await expect(failedRows(page)).toHaveCount(1, { timeout: 30_000 });
         await expect(
-            page.getByRole('button', { name: 'Retry upload' })
-        ).toHaveCount(1, { timeout: 30_000 });
-        // ...and every other file in the wave still finishes.
-        await expect(page.getByText('Uploaded', { exact: true })).toHaveCount(
-            files.length - 1,
-            { timeout: 30_000 }
+            failedRows(page).getByRole('button', { name: 'Retry' })
+        ).toBeVisible();
+        // ...and every other file in the wave still finishes: the result
+        // owns the failure instead of claiming success.
+        const outcome = uploadOutcome(page);
+        await expect(outcome).toHaveAttribute('data-tone', 'partial', {
+            timeout: 30_000,
+        });
+        await expect(outcome).toContainText(
+            `${files.length - 1} of ${files.length} files`
         );
 
-        // The failed row explains itself in words, not an HTTP status...
-        await expect(page.getByText('Upload failed — try again')).toBeVisible();
-        // ...and the summary owns the failure instead of claiming success.
+        // The failed row explains itself in words, not an HTTP status.
         await expect(
-            page.getByText(
-                `${files.length - 1} of ${files.length} files uploaded — 1 failed`
-            )
+            failedRows(page).getByText('Upload failed — try again')
         ).toBeVisible();
-        await expect(
-            page.getByText('All files uploaded successfully!')
-        ).toBeHidden();
     }
 );

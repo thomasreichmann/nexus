@@ -8,7 +8,12 @@ import { resetUserData, insertStorageUsage } from '@nexus/db/test-db';
 import { PLAN_LIMITS, SOFT_LIMIT_MULTIPLIER } from '@nexus/db/plans';
 import { MAX_CONCURRENT_FILES } from '@/lib/upload/limits';
 import { test, expect } from '../fixtures';
-import { FILE_A, UPLOAD_PAGE_URL, uploadSpecUser } from '../helpers/uploadPage';
+import {
+    failedRows,
+    FILE_A,
+    UPLOAD_PAGE_URL,
+    uploadSpecUser,
+} from '../helpers/uploadPage';
 import { makeTextFiles } from '../helpers/uploadStubs';
 
 // One worker for the file, so it signs up one user rather than one per worker
@@ -50,9 +55,9 @@ test(
             .click();
 
         // Only the files already admitted attempt and fail...
-        await expect(
-            page.getByRole('button', { name: 'Retry upload' })
-        ).toHaveCount(MAX_CONCURRENT_FILES, { timeout: 30_000 });
+        await expect(failedRows(page)).toHaveCount(MAX_CONCURRENT_FILES, {
+            timeout: 30_000,
+        });
         // ...the rest are never started, so they stay queued.
         await expect(
             page.getByRole('button', {

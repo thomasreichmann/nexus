@@ -11,7 +11,11 @@ import {
     S3_CONNECTION_BUDGET,
 } from '@/lib/upload/limits';
 import { test, expect } from '../fixtures';
-import { UPLOAD_PAGE_URL, uploadSpecUser } from '../helpers/uploadPage';
+import {
+    UPLOAD_PAGE_URL,
+    uploadingNowRows,
+    uploadSpecUser,
+} from '../helpers/uploadPage';
 import {
     observeS3PutXhrs,
     stubS3Puts,
@@ -56,9 +60,9 @@ test(
             await page
                 .getByRole('button', { name: `Upload ${fileCount} files` })
                 .click();
-            await expect(
-                page.getByRole('button', { name: 'Cancel upload' })
-            ).toHaveCount(fileCount, { timeout: 60_000 });
+            await expect(uploadingNowRows(page)).toHaveCount(fileCount, {
+                timeout: 60_000,
+            });
 
             // Waits for every part PUT, not for the rows to finish: after the
             // last part, `files.multipart.complete` asks real S3 to assemble
