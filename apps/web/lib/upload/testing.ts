@@ -93,7 +93,12 @@ export function picked(...files: File[]): PickedFile[] {
     return files.map((file) => ({ file }));
 }
 
-type ServerFileStatus = 'uploading' | 'confirmed' | 'abandoned' | 'aborted';
+type ServerFileStatus =
+    | 'uploading'
+    | 'confirmed'
+    | 'abandoned'
+    | 'aborted'
+    | 'deleted';
 
 export interface ServerFile {
     fileId: string;
@@ -399,6 +404,31 @@ export function createFakeUploadBackend(): FakeUploadBackend {
                 batch.expectedFileCount += addedFileCount;
             }
             return { batchId };
+        },
+        // All or nothing, like the server's one transaction: an id that
+        // isn't a file refuses the whole call.
+        async deleteFiles({ ids }) {
+            await call('deleteFiles');
+            for (const file of ids.map(getFile)) {
+                if (file.status !== 'confirmed') continue;
+                file.status = 'deleted';
+                const held = vault.findIndex(
+                    (entry) =>
+                        entry.name === file.name && entry.size === file.size
+                );
+                if (held !== -1) vault.splice(held, 1);
+            }
+        },
+        // Floored at 0, and none stays none, like the server.
+        shrinkBatch({ batchId, removedFileCount }) {
+            requireIds('shrinkBatch', { batchId });
+            const batch = batches.find((b) => b.batchId === batchId);
+            if (batch?.expectedFileCount !== undefined) {
+                batch.expectedFileCount = Math.max(
+                    batch.expectedFileCount - removedFileCount,
+                    0
+                );
+            }
         },
         async findDuplicates({ files: candidates }) {
             await call('findDuplicates');

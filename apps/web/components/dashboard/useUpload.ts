@@ -23,6 +23,12 @@ import { summarizeWave, type WaveSummary } from '@/lib/upload/parts';
 import type { WaveEstimate } from '@/lib/upload/rate';
 import type { UploadFile, UploadRow } from '@/lib/upload/rows';
 import {
+    createSimulatedPut,
+    createSimulatedUploadApi,
+    createSimulatedUploadStore,
+    isUploadSimulationOn,
+} from '@/lib/upload/simulation';
+import {
     createUploadSession,
     EMPTY_UPLOAD_SNAPSHOT,
     type UploadDraft,
@@ -50,12 +56,22 @@ let session: UploadSession | null = null;
  * decisions all live in the queue, which is where they're tested.
  */
 function getUploadSession(): UploadSession {
-    session ??= createUploadSession({
-        api: createUploadApi(),
-        store: { putUpload, addCompletedPart, deleteUpload, listUploads },
-        put: xhrPut,
+    if (session) return session;
+    // Decided once, with the session: a tab never mixes real and simulated
+    // rows (`lib/upload/simulation.ts`).
+    const isSimulated = isUploadSimulationOn();
+    session = createUploadSession({
+        api: isSimulated ? createSimulatedUploadApi() : createUploadApi(),
+        store: isSimulated
+            ? createSimulatedUploadStore()
+            : { putUpload, addCompletedPart, deleteUpload, listUploads },
+        put: isSimulated ? createSimulatedPut() : xhrPut,
         s3Budget,
-        onWaveDrained: () => invalidateFileList(getQueryClient(), getTRPC()),
+        // A simulated wave puts nothing in the library to refetch.
+        onWaveDrained: () =>
+            isSimulated
+                ? undefined
+                : invalidateFileList(getQueryClient(), getTRPC()),
         notify: {
             info: (message) => toast.info(message),
             error: (message) => toast.error(message),
@@ -176,6 +192,22 @@ function createUploadApi(): UploadApi {
             queryClient,
             trpc.files.extendBatch.mutationOptions()
         ),
+        // Fire and forget, like the two cleanup mutations below: the upload
+        // it tidies up after is already cancelled.
+        shrinkBatch: createFireAndForgetFn(
+            queryClient,
+            trpc.files.shrinkBatch.mutationOptions({
+                trpc: toastContext({ skipToast: true }),
+            }),
+            releasesInFlight
+        ),
+        // The queue reports the outcome itself, in the cancel's own words.
+        deleteFiles: createMutateFn(
+            queryClient,
+            trpc.files.deleteMany.mutationOptions({
+                trpc: toastContext({ skipToast: true }),
+            })
+        ),
         // Confirm/complete are retried in-mutation (default backoff matches
         // retryAsync's 1s/2s/4s) because the file data is already in S3. An
         // external retryAsync loop would fire the MutationCache Sentry capture
@@ -243,6 +275,7 @@ interface UploadActions {
     clearFiles: () => void;
     startUpload: () => Promise<void>;
     cancelFile: (id: string) => void;
+    cancelUpload: UploadQueue['cancelUpload'];
     retryFile: (id: string) => void;
     resumeWithHandle: (id: string) => void;
     resumeAllWithHandles: () => void;
@@ -264,6 +297,7 @@ const uploadActions: UploadActions = {
     // Cancel on a row in flight and Remove on a queued one are the same
     // operation behind two affordances.
     cancelFile: (id) => getQueue().dropRow(id),
+    cancelUpload: (options) => getQueue().cancelUpload(options),
     retryFile: (id) => void getQueue().retryFile(id),
     resumeWithHandle: (id) => void getQueue().resumeWithHandle(id),
     resumeAllWithHandles: () => void getQueue().resumeAllWithHandles(),

@@ -12,6 +12,7 @@ interface TestFile {
     folderPath?: string;
     size: number;
     status: UploadStatus;
+    progress: number;
 }
 
 function file(
@@ -19,7 +20,14 @@ function file(
     folderPath?: string,
     overrides: Partial<TestFile> = {}
 ): TestFile {
-    return { name, folderPath, size: 10, status: 'pending', ...overrides };
+    return {
+        name,
+        folderPath,
+        size: 10,
+        status: 'pending',
+        progress: 0,
+        ...overrides,
+    };
 }
 
 // Headers as `[key]`, files by name: the list's shape at a glance.
@@ -94,9 +102,17 @@ describe('buildQueueItems', () => {
     it("counts a group's files, bytes, uploads and failures on its header", () => {
         const [header] = buildQueueItems(
             [
-                file('1.jpg', 'shoot', { size: 100, status: 'complete' }),
+                file('1.jpg', 'shoot', {
+                    size: 100,
+                    status: 'complete',
+                    progress: 100,
+                }),
                 file('2.jpg', 'shoot', { size: 20, status: 'error' }),
-                file('3.jpg', 'shoot', { size: 3, status: 'uploading' }),
+                file('3.jpg', 'shoot', {
+                    size: 4,
+                    status: 'uploading',
+                    progress: 50,
+                }),
             ],
             NO_CHOICES
         );
@@ -107,7 +123,8 @@ describe('buildQueueItems', () => {
             group: {
                 key: 'shoot',
                 fileCount: 3,
-                totalBytes: 123,
+                totalBytes: 124,
+                sentBytes: 102,
                 completedCount: 1,
                 errorCount: 1,
             },
@@ -142,5 +159,27 @@ describe('buildQueueItems', () => {
 
         expect(outline(folded)).toEqual(['[a]', '[b]', '2.jpg']);
         expect(outline(opened)).toEqual(['[a]', '0.jpg', '[b]']);
+    });
+
+    it('folds every group of a submitted queue, however small, and groups one with no folders', () => {
+        const withFolders = buildQueueItems(
+            [file('1.jpg', 'a'), file('2.jpg', 'b')],
+            NO_CHOICES,
+            { isFoldedByDefault: true }
+        );
+        const withoutFolders = buildQueueItems(
+            [file('a.jpg'), file('b.jpg')],
+            NO_CHOICES,
+            { isFoldedByDefault: true }
+        );
+        const opened = buildQueueItems(
+            [file('1.jpg', 'a'), file('2.jpg', 'b')],
+            new Map([['a', false]]),
+            { isFoldedByDefault: true }
+        );
+
+        expect(outline(withFolders)).toEqual(['[a]', '[b]']);
+        expect(outline(withoutFolders)).toEqual([`[${LOOSE_GROUP_KEY}]`]);
+        expect(outline(opened)).toEqual(['[a]', '1.jpg', '[b]']);
     });
 });

@@ -1,7 +1,12 @@
+import { countLabel } from '@/lib/format';
 import { planVaultLookups, vaultKey, type VaultIdentity } from './duplicates';
 import { isNotFoundError } from './errors';
 import { createFilePool, type FileRunOutcome } from './filePool';
-import { MAX_CONCURRENT_FILES, MAX_IN_FLIGHT_BYTES } from './limits';
+import {
+    MAX_CONCURRENT_FILES,
+    MAX_FILES_PER_DELETE,
+    MAX_IN_FLIGHT_BYTES,
+} from './limits';
 import {
     indexByFileIdentity,
     isResumable,
@@ -10,8 +15,10 @@ import {
     toFileIdentityKey,
 } from './parts';
 import {
+    findPlanFor,
     planBatches,
     selectDraftRows,
+    selectHeldRows,
     type BatchPlan,
     type UploadChoices,
 } from './batchPlan';
@@ -51,6 +58,13 @@ export interface UploadApi extends TransferApi {
         batchId: string;
         addedFileCount: number;
     }): Promise<unknown>;
+    /**
+     * Fire and forget: a cancelled upload's batch stops expecting the files
+     * that were never sent (#607).
+     */
+    shrinkBatch(input: { batchId: string; removedFileCount: number }): void;
+    /** Deletes the user's files by id, at most `MAX_FILES_PER_DELETE`. */
+    deleteFiles(input: { ids: string[] }): Promise<unknown>;
     findDuplicates(input: { files: VaultIdentity[] }): Promise<VaultIdentity[]>;
     /** Fire and forget: releases an S3 multipart session being dropped. */
     multipartAbort(input: { fileId: string; uploadId: string }): void;
@@ -95,6 +109,19 @@ export interface UploadQueue {
     dropRow(id: string): void;
     /** The app clears through the session's `clearFiles`: it drops the draft. */
     clearFiles(): void;
+    /**
+     * Cancel upload: stops everything submitted and not yet uploaded, takes
+     * the wave off the list, and deletes what it had already uploaded, so
+     * the vault is never left with part of a shoot that reads as all of it.
+     * `keepUploaded` leaves those files, in a batch that still expects the
+     * rest.
+     */
+    cancelUpload(options?: { keepUploaded?: boolean }): void;
+    /**
+     * Sends a file the vault check skipped. One whose selection is already
+     * submitted joins that upload and its folder's batch at once; before the
+     * click it goes back to `pending` for the Upload button (#607).
+     */
     uploadAnyway(id: string): void;
     uploadAllAnyway(): void;
     resumeWithHandle(id: string): Promise<void>;
@@ -244,6 +271,34 @@ export function createUploadQueue(deps: UploadQueueDeps): UploadQueue {
         return plan.batchId;
     };
 
+    // Files a click kept a place for, sent after it: they join the pool
+    // straight away, and their batch expects that many more. A batch whose
+    // expectation couldn't grow still takes them, as at the click.
+    const joinUpload = async (placed: UploadRow[]): Promise<void> => {
+        if (placed.length === 0) return;
+        const ids = new Set(placed.map((row) => row.id));
+        rows.set((prev) =>
+            patchRowsWhere(prev, (row) => ids.has(row.id), {
+                status: 'queued',
+            })
+        );
+        const addedByBatch = new Map<string, number>();
+        for (const { batchId } of placed) {
+            if (!batchId) continue;
+            addedByBatch.set(batchId, (addedByBatch.get(batchId) ?? 0) + 1);
+        }
+        await withUploadingState(async () => {
+            await Promise.all(
+                [...addedByBatch].map(([batchId, addedFileCount]) =>
+                    api
+                        .extendBatch({ batchId, addedFileCount })
+                        .catch(() => undefined)
+                )
+            );
+            await pool.enqueue(placed.map((row) => toQueuedUpload(row)));
+        });
+    };
+
     const startUpload = async (choices: UploadChoices = {}): Promise<void> => {
         const pending = rows
             .get()
@@ -269,6 +324,11 @@ export function createUploadQueue(deps: UploadQueueDeps): UploadQueue {
         // writes in here are single passes: a per-row update copies the whole
         // queue each time, which cost ~17s per click at 50k rows (#402).
         const pendingIds = new Set(pending.map((row) => row.id));
+        // Read before the round trip too: a row the vault check settles
+        // during it would otherwise slip through as an unsubmitted file.
+        const heldIds = new Set(
+            selectHeldRows(rows.get()).map((row) => row.id)
+        );
         rows.set((prev) =>
             patchRowsWhere(prev, (row) => pendingIds.has(row.id), {
                 status: 'queued',
@@ -334,6 +394,29 @@ export function createUploadQueue(deps: UploadQueueDeps): UploadQueue {
                 });
             }
         });
+        // The rows the vault check held back keep a place in the batch
+        // their folder went to, so "Upload anyway" (or a check that comes
+        // back clean) sends them after their siblings instead of turning
+        // them into a second, unsubmitted selection (#607). Not counted in
+        // the batch's expectation until they are sent. One with no batch to
+        // join stays as it was, and goes back to the Upload button.
+        const held = rows
+            .get()
+            .filter((row) => heldIds.has(row.id) && row.file && !row.batchId);
+        const settledMeanwhile: UploadRow[] = [];
+        for (const row of held) {
+            const plan = findPlanFor(row, plans);
+            const batchId = plan && batchIds[plans.indexOf(plan)];
+            if (!plan || !batchId) continue;
+            const placement = {
+                batchId,
+                subpath: resolveSubpath(row.folderPath, plan.rootDepth),
+            };
+            placements.set(row.id, placement);
+            if (row.status === 'pending') {
+                settledMeanwhile.push({ ...row, ...placement });
+            }
+        }
         rows.set((prev) =>
             patchRowsWhere(
                 prev,
@@ -345,6 +428,7 @@ export function createUploadQueue(deps: UploadQueueDeps): UploadQueue {
             toQueuedUpload(row, placements.get(row.id))
         );
 
+        void joinUpload(settledMeanwhile);
         await drive(queued);
     };
 
@@ -523,6 +607,17 @@ export function createUploadQueue(deps: UploadQueueDeps): UploadQueue {
         } catch {
             // Fail open — see above.
         }
+        // Upload was clicked while these were still being checked: the ones
+        // the vault doesn't hold follow the rest of their selection.
+        const submittedMeanwhile = rows
+            .get()
+            .filter(
+                (row) =>
+                    row.status === 'checking' &&
+                    checking.has(row.id) &&
+                    row.batchId &&
+                    !vaultKeys.has(vaultKey(row))
+            );
         rows.set((prev) =>
             patchRowsWhere(
                 prev,
@@ -536,6 +631,7 @@ export function createUploadQueue(deps: UploadQueueDeps): UploadQueue {
                 }
             )
         );
+        void joinUpload(submittedMeanwhile);
     };
 
     // Release whatever the server already minted for a row we're dropping: the
@@ -584,6 +680,98 @@ export function createUploadQueue(deps: UploadQueueDeps): UploadQueue {
         rows.set(() => []);
     };
 
+    // Cancel upload gives up on the wave, where Clear all only empties the
+    // list: every submitted file that hasn't uploaded is aborted and released
+    // on the server, multipart sessions included. The queued ones never
+    // reached the server, and the pool skips a row that is gone. Files the
+    // user hasn't submitted (`pending`, `resumable`) are not the wave's and
+    // stay. The uploaded rows go too, so what's left never reads as a
+    // finished upload; the notice says what became of those files.
+    //
+    // Those are deleted unless the user asked to keep them. A batch named
+    // after a shoot and holding a third of it looks, months later, like the
+    // shoot is archived; the originals are still on the user's disk, so
+    // undoing the upload loses nothing but the time it took.
+    const cancelUpload = ({
+        keepUploaded = false,
+    }: { keepUploaded?: boolean } = {}): void => {
+        const isUnfinished = (row: UploadRow): boolean =>
+            row.status === 'queued' ||
+            row.status === 'uploading' ||
+            row.status === 'paused' ||
+            row.status === 'error';
+        // Skipped by the vault check, with a place kept in the wave's batch.
+        const isHeldForWave = (row: UploadRow): boolean =>
+            (row.status === 'checking' || row.status === 'duplicate') &&
+            row.batchId !== undefined;
+
+        const current = rows.get();
+        const unfinished = current.filter(isUnfinished);
+        const uploadedIds = current.flatMap((row) =>
+            row.status === 'complete' && row.fileId ? [row.fileId] : []
+        );
+        if (unfinished.length === 0) return;
+
+        const removedByBatch = new Map<string, number>();
+        for (const row of unfinished) {
+            row.abortController?.abort(CANCEL);
+            abandonServerUpload(row);
+            if (!row.batchId) continue;
+            removedByBatch.set(
+                row.batchId,
+                (removedByBatch.get(row.batchId) ?? 0) + 1
+            );
+        }
+        rows.set((prev) =>
+            prev.filter(
+                (row) =>
+                    !isUnfinished(row) &&
+                    !isHeldForWave(row) &&
+                    row.status !== 'complete'
+            )
+        );
+        const uploadedCount = uploadedIds.length;
+        if (uploadedCount === 0) {
+            deps.notify.info('Upload cancelled.');
+            return;
+        }
+        // Kept, the batch goes on expecting the rest: the library then says
+        // it didn't finish, which is what it is.
+        if (keepUploaded) {
+            deps.notify.info(
+                `Upload cancelled. ${countLabel(uploadedCount, 'file')} already uploaded ${uploadedCount === 1 ? 'stays' : 'stay'} in your vault.`
+            );
+            return;
+        }
+        // Undone, each batch stops expecting what will never arrive. One the
+        // files were added to would otherwise read as short of them.
+        for (const [batchId, removedFileCount] of removedByBatch) {
+            api.shrinkBatch({ batchId, removedFileCount });
+        }
+        void deleteUploaded(uploadedIds);
+    };
+
+    // The notice waits for the server: "removed" must not be said of files
+    // that are still there.
+    const deleteUploaded = async (fileIds: string[]): Promise<void> => {
+        const count = fileIds.length;
+        try {
+            for (let at = 0; at < count; at += MAX_FILES_PER_DELETE) {
+                await api.deleteFiles({
+                    ids: fileIds.slice(at, at + MAX_FILES_PER_DELETE),
+                });
+            }
+            deps.notify.info(
+                `Upload cancelled. ${countLabel(count, 'file')} already uploaded ${count === 1 ? 'was' : 'were'} removed from your vault.`
+            );
+        } catch {
+            deps.notify.error(
+                'Upload cancelled, but the files already uploaded could not be removed. Delete them from your files.'
+            );
+        }
+        await deps.onWaveDrained();
+    };
+
     // Retry joins the live pool rather than waiting for it to empty: with
     // several files in flight, a failed row's Retry is most often clicked while
     // its siblings are still going.
@@ -597,19 +785,29 @@ export function createUploadQueue(deps: UploadQueueDeps): UploadQueue {
         await drive([toQueuedUpload(row)]);
     };
 
-    // "Upload anyway" for a row the vault check skipped: back to `pending`, so
-    // the Upload button owns it again. `isDuplicate` stays set — the copy is
+    // "Upload anyway" for a row the vault check skipped. Before its
+    // selection is submitted it goes back to `pending`, so the Upload button
+    // owns it again. After, the click kept it a place (a `batchId`), and it
+    // joins that upload at once. `isDuplicate` stays set — the copy is
     // deliberate, and the row keeps saying so.
     const uploadAnyway = (id: string): void => {
-        if (findRow(id)?.status !== 'duplicate') return;
-        updateRow(id, { status: 'pending' });
+        const row = findRow(id);
+        if (row?.status !== 'duplicate') return;
+        if (row.batchId) void joinUpload([row]);
+        else updateRow(id, { status: 'pending' });
     };
     const uploadAllAnyway = (): void => {
+        const submitted = rows
+            .get()
+            .filter((row) => row.status === 'duplicate' && row.batchId);
         rows.set((prev) =>
-            patchRowsWhere(prev, (row) => row.status === 'duplicate', {
-                status: 'pending',
-            })
+            patchRowsWhere(
+                prev,
+                (row) => row.status === 'duplicate' && !row.batchId,
+                { status: 'pending' }
+            )
         );
+        void joinUpload(submitted);
     };
 
     // Reopen interrupted uploads from their persisted handles and resume them
@@ -693,6 +891,7 @@ export function createUploadQueue(deps: UploadQueueDeps): UploadQueue {
         retryFile,
         dropRow,
         clearFiles,
+        cancelUpload,
         uploadAnyway,
         uploadAllAnyway,
         resumeWithHandle: async (id) => {

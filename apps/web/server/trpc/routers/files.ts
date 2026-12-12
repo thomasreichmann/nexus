@@ -230,6 +230,19 @@ export const filesRouter = router({
             fileService.extendBatch(ctx.db, ctx.session.user.id, input)
         ),
 
+    // Cancel upload (#607): the batch stops expecting the files that were
+    // submitted and never sent.
+    shrinkBatch: protectedProcedure
+        .input(
+            z.object({
+                batchId: z.string().uuid(),
+                removedFileCount: z.number().int().positive(),
+            })
+        )
+        .mutation(({ ctx, input }) =>
+            fileService.shrinkBatch(ctx.db, ctx.session.user.id, input)
+        ),
+
     upload: protectedProcedure
         .input(uploadInputSchema)
         .mutation(async ({ ctx, input }) => {

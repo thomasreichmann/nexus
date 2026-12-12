@@ -1,21 +1,18 @@
 'use client';
 
 import type React from 'react';
-import { memo, useState, useCallback, useEffect, useMemo, useRef } from 'react';
+import { memo, useState, useCallback, useRef } from 'react';
 import Link from 'next/link';
 import { useQuery } from '@tanstack/react-query';
 import { defaultRangeExtractor, useVirtualizer } from '@tanstack/react-virtual';
 import {
     Upload,
     X,
-    FileIcon,
     Files,
     Folder,
     FolderOpen,
     ChevronRight,
     CheckCircle,
-    Loader2,
-    AlertCircle,
     RotateCcw,
     PauseCircle,
     History,
@@ -31,6 +28,7 @@ import { countLabel, formatBytes, formatCount } from '@/lib/format';
 import { captureEvent } from '@/lib/posthog/client';
 import { PostHogEvent } from '@/lib/posthog/events';
 import { useTRPC } from '@/lib/trpc/client';
+import { canCancelInFlight } from '@/lib/upload/activity';
 import { summarizeCappedSelection } from '@/lib/upload/cappedSelection';
 import {
     isDirectoryPickerSupported,
@@ -41,7 +39,7 @@ import {
     pickedFilesFromDirectoryInput,
     type PickedFileBatch,
 } from '@/lib/upload/fileSystemAccess';
-import { MAX_FILES_PER_DROP } from '@/lib/upload/limits';
+import { MAX_CONCURRENT_FILES, MAX_FILES_PER_DROP } from '@/lib/upload/limits';
 import { summarizeWave } from '@/lib/upload/parts';
 import { preflightQuota } from '@/lib/upload/preflight';
 import {
@@ -50,24 +48,17 @@ import {
     type QueueGroup,
 } from '@/lib/upload/queueGroups';
 import { describeTimeLeft } from '@/lib/upload/rate';
-import { getImagePreviewUrl } from '@/lib/upload/thumbnails';
+import { IS_UPLOAD_SIMULATION_AVAILABLE } from '@/lib/upload/simulation';
 import { CancelUploadDialog } from './CancelUploadDialog';
+import { CancelWaveDialog } from './CancelWaveDialog';
 import { CappedSelectionDialog } from './CappedSelectionDialog';
 import { useHasTargetBatch } from './files-library/BatchPicker';
 import { MiddleTruncateName } from './MiddleTruncateName';
+import { UploadActivity } from './UploadActivity';
 import { UploadBatchSummary } from './UploadBatchSummary';
-import {
-    useUpload,
-    useWaveEstimate,
-    type UploadFile,
-    type UploadStatus,
-} from './useUpload';
-
-// Formats the browser can decode natively — RAW files (NEF/CR3/ARW/…) carry
-// an empty or opaque mime type and fall through to the plain icon tile; their
-// real thumbnails arrive server-side after upload. TIFF is image/* but most
-// browsers can't render it.
-const DECODABLE_IMAGE_TYPE = /^image\/(?!tiff)/;
+import { UploadPreviewTile } from './UploadPreviewTile';
+import { UploadSimulationPanel } from './UploadSimulationPanel';
+import { useUpload, useWaveEstimate, type UploadFile } from './useUpload';
 
 /**
  * Which gesture produced a batch. Carried on `drop_capped` so a folder picked
@@ -91,6 +82,7 @@ export function UploadZone() {
         clearFiles,
         startUpload,
         cancelFile,
+        cancelUpload,
         retryFile,
         resumeWithHandle,
         resumeAllWithHandles,
@@ -104,6 +96,7 @@ export function UploadZone() {
     const [cancelCandidateId, setCancelCandidateId] = useState<string | null>(
         null
     );
+    const [isConfirmingCancel, setIsConfirmingCancel] = useState(false);
     const inputRef = useRef<HTMLInputElement>(null);
     const folderInputRef = useRef<HTMLInputElement>(null);
     // A gesture that hit the walk cap waits here for the user's call (#402).
@@ -235,6 +228,12 @@ export function UploadZone() {
         checkingCount === 0 &&
         pausedCount === 0 &&
         attemptedCount > 0;
+    // Paused counts: a wave parked by a connection drop can still be given
+    // up on, and has no other way out.
+    const canCancelWave = hasActiveWave || pausedCount > 0;
+    // The upload finished under the open dialog: it has nothing left to ask,
+    // and must not be waiting there when the next one starts.
+    if (isConfirmingCancel && !canCancelWave) setIsConfirmingCancel(false);
     const quickResumable = files.filter(
         (f) => f.status === 'resumable' && f.isQuickResumable
     );
@@ -276,7 +275,13 @@ export function UploadZone() {
     const [collapseChoices, setCollapseChoices] = useState<
         ReadonlyMap<string, boolean>
     >(new Map());
-    const queueItems = buildQueueItems(files, collapseChoices);
+    // Once anything is submitted the activity sections above the list say
+    // what is uploading and what failed, so the list itself folds down to a
+    // line of progress per folder.
+    const hasWave = wave.fileCount > 0;
+    const queueItems = buildQueueItems(files, collapseChoices, {
+        isFoldedByDefault: hasWave,
+    });
     const setGroupCollapsed = useCallback(
         (key: string, isCollapsed: boolean) =>
             setCollapseChoices((prev) => new Map(prev).set(key, isCollapsed)),
@@ -325,6 +330,13 @@ export function UploadZone() {
 
     return (
         <div className="space-y-6">
+            {IS_UPLOAD_SIMULATION_AVAILABLE && (
+                <UploadSimulationPanel
+                    fileCount={files.length}
+                    isUploading={isUploading}
+                    addFiles={addFiles}
+                />
+            )}
             <Card
                 className={cn(
                     'border-2 border-dashed transition-colors',
@@ -558,6 +570,39 @@ export function UploadZone() {
                                 already in your vault — skipped
                             </QueueNoticeBar>
                         )}
+                        {pausedCount > 0 && (
+                            <QueueNoticeBar
+                                tone="warning"
+                                icon={
+                                    <PauseCircle className="size-4 shrink-0 text-amber-500" />
+                                }
+                                action={null}
+                            >
+                                Connection lost.{' '}
+                                <span className="font-medium">
+                                    {formatCount(pausedCount)}
+                                </span>{' '}
+                                {pausedCount === 1
+                                    ? 'upload is paused and resumes'
+                                    : 'uploads are paused and resume'}{' '}
+                                once you are back online
+                            </QueueNoticeBar>
+                        )}
+                        <UploadActivity
+                            files={files}
+                            isActive={hasActiveWave}
+                            slotCount={Math.min(
+                                MAX_CONCURRENT_FILES,
+                                wave.fileCount
+                            )}
+                            onCancel={setCancelCandidateId}
+                            onRetry={retryFile}
+                        />
+                        {hasWave && (
+                            <h4 className="mb-2 text-sm font-medium text-muted-foreground">
+                                All files
+                            </h4>
+                        )}
                         {/* Contained scroll: the page must not grow with the
                             selection. Rows are absolutely positioned by the
                             virtualizer and measured (heights vary by status),
@@ -618,6 +663,7 @@ export function UploadZone() {
                                                         isCollapsed={
                                                             item.isCollapsed
                                                         }
+                                                        hasProgress={hasWave}
                                                         onToggle={
                                                             setGroupCollapsed
                                                         }
@@ -727,6 +773,19 @@ export function UploadZone() {
                                         View files
                                     </Button>
                                 )}
+                                {/* The one way to stop a wave: its files go
+                                    by too fast to cancel one at a time
+                                    (#607). */}
+                                {canCancelWave && (
+                                    <Button
+                                        variant="outline"
+                                        onClick={() =>
+                                            setIsConfirmingCancel(true)
+                                        }
+                                    >
+                                        Cancel upload
+                                    </Button>
+                                )}
                                 {pendingFiles.length > 0 ? (
                                     <Button
                                         onClick={startUpload}
@@ -741,11 +800,6 @@ export function UploadZone() {
                                         {pendingFiles.length === 1
                                             ? 'file'
                                             : 'files'}
-                                    </Button>
-                                ) : hasActiveWave ? (
-                                    <Button disabled>
-                                        <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                                        Uploading...
                                     </Button>
                                 ) : null}
                             </div>
@@ -762,6 +816,16 @@ export function UploadZone() {
                 onConfirm={() => {
                     if (cancelCandidate) cancelFile(cancelCandidate.id);
                     setCancelCandidateId(null);
+                }}
+            />
+            <CancelWaveDialog
+                open={isConfirmingCancel && canCancelWave}
+                onOpenChange={setIsConfirmingCancel}
+                remainingCount={wave.fileCount - completedCount}
+                uploadedCount={completedCount}
+                onConfirm={(keepUploaded) => {
+                    cancelUpload({ keepUploaded });
+                    setIsConfirmingCancel(false);
                 }}
             />
             <CappedSelectionDialog
@@ -885,7 +949,7 @@ const UploadQueueRow = memo(function UploadQueueRow({
                     Resume
                 </Button>
             )}
-            {(file.status === 'uploading' ||
+            {((file.status === 'uploading' && canCancelInFlight(file)) ||
                 file.status === 'paused' ||
                 file.status === 'resumable') && (
                 <Button
@@ -919,6 +983,8 @@ const UploadQueueRow = memo(function UploadQueueRow({
 interface UploadQueueGroupHeaderProps {
     group: QueueGroup;
     isCollapsed: boolean;
+    /** The queue has been submitted: the header doubles as a progress bar. */
+    hasProgress: boolean;
     onToggle: (key: string, isCollapsed: boolean) => void;
 }
 
@@ -930,16 +996,20 @@ interface UploadQueueGroupHeaderProps {
 function UploadQueueGroupHeader({
     group,
     isCollapsed,
+    hasProgress,
     onToggle,
 }: UploadQueueGroupHeaderProps) {
     const isLoose = group.key === LOOSE_GROUP_KEY;
-    const GroupIcon = isLoose ? Files : Folder;
+    const isDone = group.completedCount === group.fileCount;
+    const GroupIcon = isDone ? CheckCircle : isLoose ? Files : Folder;
+    const sentPercent =
+        group.totalBytes > 0 ? (group.sentBytes / group.totalBytes) * 100 : 0;
     return (
         <button
             type="button"
             aria-expanded={!isCollapsed}
             onClick={() => onToggle(group.key, !isCollapsed)}
-            className="flex w-full cursor-pointer items-center gap-2 rounded-lg bg-muted/50 px-3 py-2.5 text-left text-sm transition-colors outline-none hover:bg-muted focus-visible:ring-[3px] focus-visible:ring-ring/50"
+            className="relative flex w-full cursor-pointer items-center gap-2 overflow-hidden rounded-lg bg-muted/50 px-3 py-2.5 text-left text-sm transition-colors outline-none hover:bg-muted focus-visible:ring-[3px] focus-visible:ring-ring/50"
         >
             <ChevronRight
                 className={cn(
@@ -947,7 +1017,12 @@ function UploadQueueGroupHeader({
                     !isCollapsed && 'rotate-90'
                 )}
             />
-            <GroupIcon className="size-4 shrink-0 text-muted-foreground" />
+            <GroupIcon
+                className={cn(
+                    'size-4 shrink-0',
+                    isDone ? 'text-green-500' : 'text-muted-foreground'
+                )}
+            />
             <span className="min-w-0 flex-1">
                 {isLoose ? (
                     <span className="font-medium">Individual files</span>
@@ -969,6 +1044,20 @@ function UploadQueueGroupHeader({
                     </span>
                 )}
             </span>
+            {/* The header's bottom edge fills as the folder uploads, by
+                bytes, so a folder of three long videos still moves. The
+                count beside it is what says so in words. */}
+            {hasProgress && !isDone && (
+                <span
+                    aria-hidden
+                    className="absolute inset-x-0 bottom-0 h-0.5 bg-primary/15"
+                >
+                    <span
+                        className="block h-full bg-primary transition-[width] duration-300"
+                        style={{ width: `${sentPercent}%` }}
+                    />
+                </span>
+            )}
         </button>
     );
 }
@@ -1000,124 +1089,4 @@ function QueueNoticeBar({ icon, tone, action, children }: QueueNoticeBarProps) {
             {action}
         </div>
     );
-}
-
-/**
- * The row's 10x10 leading tile. Browser-decodable files get a local blob
- * preview in the same fixed box (no reflow, no server round-trip); the
- * status icon keeps rendering on top of a scrim so state stays legible.
- * Rows restored after a reload have no bytes (blob null) and keep the
- * plain icon tile.
- */
-function UploadPreviewTile({
-    blob,
-    status,
-}: {
-    blob?: File | null;
-    status: UploadStatus;
-}) {
-    const kind = !blob
-        ? null
-        : DECODABLE_IMAGE_TYPE.test(blob.type)
-          ? ('image' as const)
-          : blob.type.startsWith('video/')
-            ? ('video' as const)
-            : null;
-
-    // Images render a tile-sized thumbnail (decoded once, cached per File in
-    // lib/upload/thumbnails) — never the raw file, whose full-size decode is
-    // what buried the page under a 50-photo selection (#390).
-    const imageUrl = useImagePreviewUrl(blob && kind === 'image' ? blob : null);
-    // Videos keep a per-mount object URL: metadata preload paints the first
-    // frame without a retained decode, and virtualization bounds how many
-    // <video> elements exist at once.
-    const videoUrl = useMemo(
-        () => (blob && kind === 'video' ? URL.createObjectURL(blob) : null),
-        [blob, kind]
-    );
-    useEffect(() => {
-        if (!videoUrl) return;
-        return () => URL.revokeObjectURL(videoUrl);
-    }, [videoUrl]);
-    const previewUrl = imageUrl ?? videoUrl;
-
-    // Pending, checking and queued rows keep a clean preview — the scrim +
-    // icon only takes over once the row has a state worth signalling.
-    const showStatusIcon =
-        (status !== 'pending' &&
-            status !== 'checking' &&
-            status !== 'queued') ||
-        !previewUrl;
-
-    return (
-        <div className="relative flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-muted">
-            {previewUrl && kind === 'image' && (
-                // Local blob URL — next/image has nothing to optimize here.
-                // eslint-disable-next-line @next/next/no-img-element
-                <img
-                    src={previewUrl}
-                    alt=""
-                    draggable={false}
-                    className="absolute inset-0 size-full object-cover"
-                />
-            )}
-            {previewUrl && kind === 'video' && (
-                // First frame as a still: metadata preload paints it, nothing
-                // ever plays.
-                <video
-                    src={previewUrl}
-                    muted
-                    playsInline
-                    preload="metadata"
-                    className="absolute inset-0 size-full object-cover"
-                />
-            )}
-            {showStatusIcon && (
-                <>
-                    {previewUrl && (
-                        <div className="absolute inset-0 bg-black/45" />
-                    )}
-                    <span className="relative">
-                        {status === 'complete' ? (
-                            <CheckCircle className="h-5 w-5 text-green-500" />
-                        ) : status === 'error' ? (
-                            <AlertCircle className="h-5 w-5 text-destructive" />
-                        ) : status === 'paused' ? (
-                            <PauseCircle className="h-5 w-5 text-amber-500" />
-                        ) : status === 'resumable' ? (
-                            <History className="h-5 w-5 text-amber-500" />
-                        ) : status === 'uploading' ? (
-                            <Loader2 className="h-5 w-5 animate-spin text-primary" />
-                        ) : status === 'duplicate' ? (
-                            <CopyCheck className="h-5 w-5 text-muted-foreground" />
-                        ) : (
-                            <FileIcon className="h-5 w-5 text-muted-foreground" />
-                        )}
-                    </span>
-                </>
-            )}
-        </div>
-    );
-}
-
-/* Resolves a file's cached tile thumbnail. Starts null (the tile shows its
-   icon) and stays null for files that can't be decoded. The resolved URL is
-   stored with the blob it belongs to and matched on read, so a row whose blob
-   changes can't flash the previous file's thumbnail. */
-function useImagePreviewUrl(blob: File | null): string | null {
-    const [preview, setPreview] = useState<{
-        blob: File;
-        url: string | null;
-    } | null>(null);
-    useEffect(() => {
-        if (!blob) return;
-        let isActive = true;
-        void getImagePreviewUrl(blob).then((url) => {
-            if (isActive) setPreview({ blob, url });
-        });
-        return () => {
-            isActive = false;
-        };
-    }, [blob]);
-    return blob && preview?.blob === blob ? preview.url : null;
 }

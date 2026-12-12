@@ -1188,4 +1188,64 @@ describe('the files a batch expects', () => {
         ).rejects.toBeInstanceOf(NotFoundError);
         expect((await readBatch(db, theirs.id))?.expectedFileCount).toBe(3);
     });
+
+    // #607: Cancel upload takes the files never sent off the expectation.
+    it('shrinkBatch lowers the batch’s expectation by the files given up on, never below none', async ({
+        db,
+        user,
+    }) => {
+        const [batch, other] = await Promise.all([
+            insertUploadBatch(db, { userId: user.id, expectedFileCount: 160 }),
+            insertUploadBatch(db, { userId: user.id, expectedFileCount: 7 }),
+        ]);
+
+        expect(
+            await fileService.shrinkBatch(db, user.id, {
+                batchId: batch.id,
+                removedFileCount: 120,
+            })
+        ).toEqual({ batchId: batch.id });
+        expect((await readBatch(db, batch.id))?.expectedFileCount).toBe(40);
+        expect((await readBatch(db, other.id))?.expectedFileCount).toBe(7);
+
+        await fileService.shrinkBatch(db, user.id, {
+            batchId: batch.id,
+            removedFileCount: 500,
+        });
+        expect((await readBatch(db, batch.id))?.expectedFileCount).toBe(0);
+    });
+
+    it('shrinkBatch leaves a batch that never recorded an expectation without one', async ({
+        db,
+        user,
+    }) => {
+        const legacy = await insertUploadBatch(db, { userId: user.id });
+
+        await fileService.shrinkBatch(db, user.id, {
+            batchId: legacy.id,
+            removedFileCount: 5,
+        });
+
+        expect((await readBatch(db, legacy.id))?.expectedFileCount).toBeNull();
+    });
+
+    it('shrinkBatch refuses another user’s batch and leaves its expectation', async ({
+        db,
+        user,
+        createUser,
+    }) => {
+        const stranger = await createUser();
+        const theirs = await insertUploadBatch(db, {
+            userId: stranger.id,
+            expectedFileCount: 3,
+        });
+
+        await expect(
+            fileService.shrinkBatch(db, user.id, {
+                batchId: theirs.id,
+                removedFileCount: 2,
+            })
+        ).rejects.toBeInstanceOf(NotFoundError);
+        expect((await readBatch(db, theirs.id))?.expectedFileCount).toBe(3);
+    });
 });

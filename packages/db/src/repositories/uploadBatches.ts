@@ -160,6 +160,34 @@ async function expectMoreFiles(
 }
 
 /**
+ * An upload cancelled partway (#607): the batch stops expecting the files
+ * that were never sent, so a deliberate stop doesn't read as files gone
+ * missing. Never below 0, and one that recorded no expectation keeps none
+ * (`least` of a null is the count, and null minus it is null). Undefined
+ * when the batch isn't theirs.
+ */
+async function expectFewerFiles(
+    db: DB,
+    userId: string,
+    batchId: string,
+    removedFileCount: number
+): Promise<UploadBatch | undefined> {
+    const [batch] = await db
+        .update(schema.uploadBatches)
+        .set({
+            expectedFileCount: sql`${schema.uploadBatches.expectedFileCount} - least(${removedFileCount}, ${schema.uploadBatches.expectedFileCount})`,
+        })
+        .where(
+            and(
+                eq(schema.uploadBatches.id, batchId),
+                eq(schema.uploadBatches.userId, userId)
+            )
+        )
+        .returning();
+    return batch;
+}
+
+/**
  * Before the user's listed files move to another batch (#453): each batch
  * they leave stops expecting the received ones among them, floored at 0, so
  * moving files out never makes it look short. The target's expectation
@@ -299,6 +327,7 @@ export const createUploadBatchRepo = createRepository({
     insert,
     rename,
     expectMoreFiles,
+    expectFewerFiles,
     releaseMovedFiles,
     mergeExpectations,
     listPartial,

@@ -16,6 +16,8 @@ export interface QueueGroup {
     key: string;
     fileCount: number;
     totalBytes: number;
+    /** Bytes sent so far, files in flight included: the header's progress. */
+    sentBytes: number;
     completedCount: number;
     /** Shown on the header so a folded group can't hide a failure. */
     errorCount: number;
@@ -25,7 +27,10 @@ export type QueueItem<T> =
     | { kind: 'group'; group: QueueGroup; isCollapsed: boolean }
     | { kind: 'file'; file: T };
 
-type GroupableFile = Pick<UploadFile, 'folderPath' | 'size' | 'status'>;
+type GroupableFile = Pick<
+    UploadFile,
+    'folderPath' | 'size' | 'status' | 'progress'
+>;
 
 /**
  * The queue as the list renders it (#607): each folder's header followed by
@@ -35,12 +40,18 @@ type GroupableFile = Pick<UploadFile, 'folderPath' | 'size' | 'status'>;
  *
  * `collapseChoices` holds only the groups the user toggled; the rest follow
  * the size rule, so a group added later starts the way the others did.
+ *
+ * `isFoldedByDefault` is for a queue that has been submitted: what is
+ * uploading and what failed are shown above the list then, so every group
+ * starts folded whatever the size, and a selection with no folder in it
+ * becomes one group, a single line of progress instead of a list to scroll.
  */
 export function buildQueueItems<T extends GroupableFile>(
     files: T[],
-    collapseChoices: ReadonlyMap<string, boolean>
+    collapseChoices: ReadonlyMap<string, boolean>,
+    { isFoldedByDefault = false }: { isFoldedByDefault?: boolean } = {}
 ): QueueItem<T>[] {
-    if (files.every((file) => !file.folderPath)) {
+    if (!isFoldedByDefault && files.every((file) => !file.folderPath)) {
         return files.map((file) => ({ kind: 'file', file }));
     }
 
@@ -52,7 +63,8 @@ export function buildQueueItems<T extends GroupableFile>(
         else byKey.set(key, [file]);
     }
     const keys = [...byKey.keys()].sort(compareGroupKeys);
-    const isCollapsedByDefault = files.length > COLLAPSE_GROUPS_ABOVE;
+    const isCollapsedByDefault =
+        isFoldedByDefault || files.length > COLLAPSE_GROUPS_ABOVE;
 
     return keys.flatMap((key) => {
         const groupFiles = byKey.get(key) ?? [];
@@ -81,6 +93,10 @@ function summarizeGroup(key: string, files: GroupableFile[]): QueueGroup {
         key,
         fileCount: files.length,
         totalBytes: files.reduce((sum, file) => sum + file.size, 0),
+        sentBytes: files.reduce(
+            (sum, file) => sum + (file.size * file.progress) / 100,
+            0
+        ),
         completedCount: files.filter((file) => file.status === 'complete')
             .length,
         errorCount: files.filter((file) => file.status === 'error').length,

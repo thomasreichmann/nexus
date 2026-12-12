@@ -203,24 +203,136 @@ describe('adding files', () => {
         await added;
     });
 
-    it('Upload all anyway releases every duplicate and nothing else', async () => {
+    it('Upload all anyway, before the click, hands every duplicate to the Upload button and nothing else', async () => {
         const harness = createQueueHarness();
         harness.backend.addToVault(
             { name: 'a.jpg', size: 10 },
             { name: 'b.jpg', size: 10 }
         );
-        await harness.upload(
-            fakeFile('a.jpg', 10),
-            fakeFile('b.jpg', 10),
-            fakeFile('c.jpg', 10)
+        await harness.queue.addFiles(
+            picked(
+                fakeFile('a.jpg', 10),
+                fakeFile('b.jpg', 10),
+                fakeFile('c.jpg', 10)
+            )
         );
+        const gate = harness.backend.holdNext('findDuplicates');
+        const added = harness.queue.addFiles(picked(fakeFile('d.jpg', 10)));
+        await vi.waitFor(() => expect(harness.rows()).toHaveLength(4));
 
         harness.queue.uploadAllAnyway();
 
         expect(statusOf(harness)).toEqual({
             'a.jpg': 'pending',
             'b.jpg': 'pending',
-            'c.jpg': 'complete',
+            'c.jpg': 'pending',
+            'd.jpg': 'checking',
+        });
+        expect(harness.backend.files).toEqual([]);
+        gate.resolve();
+        await added;
+    });
+});
+
+// #607: once the selection is submitted, a file the vault check held back
+// follows it. Back in `pending`, the page took it for a new selection and
+// offered to name and upload a second batch mid-wave.
+describe('files the vault check held back, after the Upload click', () => {
+    const confirmed = (harness: QueueHarness) =>
+        Object.fromEntries(
+            harness.backend.files
+                .filter((file) => file.status === 'confirmed')
+                .map((file) => [file.name, file.batchId])
+        );
+
+    it('Upload all anyway sends them straight into the folder’s batch, which expects them too', async () => {
+        const harness = createQueueHarness();
+        harness.backend.addToVault({ name: 'IMG_0001.JPG', size: 10 });
+        await harness.queue.addFiles(
+            [
+                { file: fakeFile('notes.txt', 10), folderPath: 'Shoot' },
+                {
+                    file: fakeFile('IMG_0001.JPG', 10),
+                    folderPath: 'Shoot/104CANON',
+                },
+            ],
+            'Shoot'
+        );
+        await harness.queue.startUpload();
+        const [batch] = harness.backend.batches;
+        expect(batch).toMatchObject({ name: 'Shoot', expectedFileCount: 1 });
+
+        harness.queue.uploadAllAnyway();
+
+        // Never `pending`: that is the state the Upload button counts.
+        expect(harness.row('IMG_0001.JPG').status).toBe('queued');
+        await vi.waitFor(() =>
+            expect(statusOf(harness)).toEqual({
+                'notes.txt': 'complete',
+                'IMG_0001.JPG': 'complete',
+            })
+        );
+        expect(harness.backend.batches).toEqual([
+            { ...batch, expectedFileCount: 2 },
+        ]);
+        expect(confirmed(harness)).toEqual({
+            'notes.txt': batch.batchId,
+            'IMG_0001.JPG': batch.batchId,
+        });
+        expect(harness.backend.filesNamed('IMG_0001.JPG').at(-1)?.subpath).toBe(
+            '104CANON'
+        );
+    });
+
+    it('Upload anyway on one row joins the batch its own subfolder went to', async () => {
+        const harness = createQueueHarness();
+        harness.backend.addToVault({ name: 'a2.jpg', size: 10 });
+        await harness.queue.addFiles(
+            [
+                { file: fakeFile('a1.jpg', 10), folderPath: 'Shoot/A' },
+                { file: fakeFile('a2.jpg', 10), folderPath: 'Shoot/A' },
+                { file: fakeFile('b1.jpg', 10), folderPath: 'Shoot/B' },
+            ],
+            'Shoot'
+        );
+        await harness.queue.startUpload({ isSplitBySubfolder: true });
+
+        harness.queue.uploadAnyway(harness.row('a2.jpg').id);
+
+        await vi.waitFor(() =>
+            expect(harness.row('a2.jpg').status).toBe('complete')
+        );
+        const batchA = harness.backend.batches.find(
+            (batch) => batch.name === 'A'
+        );
+        expect(batchA?.expectedFileCount).toBe(2);
+        expect(confirmed(harness)['a2.jpg']).toBe(batchA?.batchId);
+    });
+
+    it('a file still being checked at the click follows once the vault has no match', async () => {
+        const harness = createQueueHarness();
+        await harness.queue.addFiles(picked(fakeFile('a.jpg', 10)));
+        const gate = harness.backend.holdNext('findDuplicates');
+        const added = harness.queue.addFiles(picked(fakeFile('b.jpg', 10)));
+        await vi.waitFor(() => expect(harness.rows()).toHaveLength(2));
+        await harness.queue.startUpload();
+        expect(harness.row('b.jpg').status).toBe('checking');
+
+        gate.resolve();
+        await added;
+
+        await vi.waitFor(() =>
+            expect(statusOf(harness)).toEqual({
+                'a.jpg': 'complete',
+                'b.jpg': 'complete',
+            })
+        );
+        const [batch] = harness.backend.batches;
+        expect(harness.backend.batches).toHaveLength(1);
+        expect(batch.expectedFileCount).toBe(2);
+        expect(confirmed(harness)).toEqual({
+            'a.jpg': batch.batchId,
+            'b.jpg': batch.batchId,
         });
     });
 });
@@ -1194,6 +1306,99 @@ describe('resuming after a reload', () => {
 });
 
 describe('removing rows', () => {
+    // #607: the whole wave, where the row's own X was the only way out.
+    // One file uploaded, the rest in flight or waiting, and one more added
+    // since that nobody has submitted.
+    const cancelledPartway = async (
+        cancel: (harness: QueueHarness) => void,
+        backend = createFakeUploadBackend()
+    ) => {
+        const harness = createQueueHarness({ backend });
+        backend.holdPuts();
+        await harness.queue.addFiles(
+            picked(...smallFiles(MAX_CONCURRENT_FILES + 2))
+        );
+        const wave = harness.queue.startUpload();
+        await vi.waitFor(() =>
+            expect(backend.inFlight()).toHaveLength(MAX_CONCURRENT_FILES)
+        );
+        backend.completePuts((put) => put.fileName === 'f0.jpg');
+        await vi.waitFor(() =>
+            expect(harness.row('f0.jpg').status).toBe('complete')
+        );
+        await harness.queue.addFiles(picked(fakeFile('later.jpg', 10)));
+
+        cancel(harness);
+        backend.releasePuts();
+        await wave;
+        return harness;
+    };
+    const serverStatuses = (harness: QueueHarness) =>
+        Object.fromEntries(
+            harness.backend.files.map((file) => [file.name, file.status])
+        );
+
+    it('Cancel upload undoes the wave: nothing more is sent, what uploaded is deleted, and the files not yet submitted stay', async () => {
+        const harness = await cancelledPartway((h) => h.queue.cancelUpload());
+
+        expect(statusOf(harness)).toEqual({ 'later.jpg': 'pending' });
+        await vi.waitFor(() =>
+            expect(harness.notices.at(-1)).toEqual({
+                level: 'info',
+                message:
+                    'Upload cancelled. 1 file already uploaded was removed from your vault.',
+            })
+        );
+        // Only the files in flight ever reached the server.
+        expect(serverStatuses(harness)).toEqual({
+            'f0.jpg': 'deleted',
+            'f1.jpg': 'abandoned',
+            'f2.jpg': 'abandoned',
+            'f3.jpg': 'abandoned',
+            'f4.jpg': 'abandoned',
+        });
+        // The batch no longer expects the files given up on.
+        expect(harness.backend.batches).toMatchObject([
+            { expectedFileCount: 1 },
+        ]);
+    });
+
+    it('Cancel upload, keeping what uploaded, leaves those files in a batch that still expects the rest', async () => {
+        const harness = await cancelledPartway((h) =>
+            h.queue.cancelUpload({ keepUploaded: true })
+        );
+
+        expect(statusOf(harness)).toEqual({ 'later.jpg': 'pending' });
+        expect(serverStatuses(harness)['f0.jpg']).toBe('confirmed');
+        expect(harness.backend.batches).toMatchObject([
+            { expectedFileCount: MAX_CONCURRENT_FILES + 2 },
+        ]);
+        expect(harness.notices.at(-1)).toEqual({
+            level: 'info',
+            message:
+                'Upload cancelled. 1 file already uploaded stays in your vault.',
+        });
+    });
+
+    it('says so when the files already uploaded could not be deleted', async () => {
+        const backend = createFakeUploadBackend();
+        backend.failNext('deleteFiles', new Error('network'));
+
+        const harness = await cancelledPartway(
+            (h) => h.queue.cancelUpload(),
+            backend
+        );
+
+        await vi.waitFor(() =>
+            expect(harness.notices.at(-1)).toEqual({
+                level: 'error',
+                message:
+                    'Upload cancelled, but the files already uploaded could not be removed. Delete them from your files.',
+            })
+        );
+        expect(serverStatuses(harness)['f0.jpg']).toBe('confirmed');
+    });
+
     it('cancelling a multipart upload in flight aborts the S3 session and forgets the resume record', async () => {
         const harness = createQueueHarness();
         harness.backend.holdPuts();
