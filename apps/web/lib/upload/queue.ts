@@ -110,6 +110,12 @@ export interface UploadQueue {
     /** The app clears through the session's `clearFiles`: it drops the draft. */
     clearFiles(): void;
     /**
+     * Puts a finished upload away (#607): its uploaded rows, the ones that
+     * failed and are being given up on, and the ones the vault check skipped.
+     * Files not yet submitted and interrupted uploads stay.
+     */
+    clearFinished(): void;
+    /**
      * Cancel upload: stops everything submitted and not yet uploaded, takes
      * the wave off the list, and deletes what it had already uploaded, so
      * the vault is never left with part of a shoot that reads as all of it.
@@ -236,6 +242,16 @@ export function createUploadQueue(deps: UploadQueueDeps): UploadQueue {
 
     const drive = (items: QueuedUpload[]): Promise<void> =>
         withUploadingState(() => pool.enqueue(items));
+
+    // Nothing running and nothing parked by a connection drop waiting to.
+    const isWaveSettled = (current: UploadRow[]): boolean =>
+        activeDrivers === 0 &&
+        !current.some(
+            (row) =>
+                row.status === 'queued' ||
+                row.status === 'uploading' ||
+                row.status === 'paused'
+        );
 
     // Where one planned batch's files go. A new batch the server couldn't
     // make leaves them with none: each falls back to a batch of its own on
@@ -375,7 +391,7 @@ export function createUploadQueue(deps: UploadQueueDeps): UploadQueue {
         // path stays.
         const placements = new Map<
             string,
-            { batchId?: string; subpath?: string }
+            { batchId?: string; batchName?: string; subpath?: string }
         >(
             pending
                 .filter((row) => row.batchId)
@@ -390,6 +406,7 @@ export function createUploadQueue(deps: UploadQueueDeps): UploadQueue {
             for (const row of plan.rows) {
                 placements.set(row.id, {
                     batchId,
+                    batchName: batchId ? plan.name : undefined,
                     subpath: resolveSubpath(row.folderPath, rootDepth),
                 });
             }
@@ -410,6 +427,7 @@ export function createUploadQueue(deps: UploadQueueDeps): UploadQueue {
             if (!plan || !batchId) continue;
             const placement = {
                 batchId,
+                batchName: plan.name,
                 subpath: resolveSubpath(row.folderPath, plan.rootDepth),
             };
             placements.set(row.id, placement);
@@ -507,7 +525,15 @@ export function createUploadQueue(deps: UploadQueueDeps): UploadQueue {
             return match && isResumable(match) ? null : crypto.randomUUID();
         });
 
-        rows.set((prev) => {
+        rows.set((current) => {
+            // Files added once an upload has settled start a new selection:
+            // the rows it uploaded have said what they had to (the page
+            // showed its result), and left in they'd be counted as part of
+            // whatever is picked next (#607). Mid-wave they stay: they are
+            // that wave's work.
+            const prev = isWaveSettled(current)
+                ? current.filter((row) => row.status !== 'complete')
+                : current;
             // Reattach re-added files to their resumable rows (immutably),
             // then append rows for everything that didn't match an existing row.
             const reattach = new Map<string, PickedFile>();
@@ -678,6 +704,21 @@ export function createUploadQueue(deps: UploadQueueDeps): UploadQueue {
             abandonServerUpload(row);
         }
         rows.set(() => []);
+    };
+
+    const clearFinished = (): void => {
+        const isFinished = (row: UploadRow): boolean =>
+            row.status === 'complete' ||
+            row.status === 'error' ||
+            (row.status === 'duplicate' && row.batchId !== undefined);
+        // A failed attempt may have left an object or a multipart session.
+        for (const row of rows.get()) {
+            if (row.status === 'error') abandonServerUpload(row);
+        }
+        rows.set((prev) => {
+            const kept = prev.filter((row) => !isFinished(row));
+            return kept.length === prev.length ? prev : kept;
+        });
     };
 
     // Cancel upload gives up on the wave, where Clear all only empties the
@@ -891,6 +932,7 @@ export function createUploadQueue(deps: UploadQueueDeps): UploadQueue {
         retryFile,
         dropRow,
         clearFiles,
+        clearFinished,
         cancelUpload,
         uploadAnyway,
         uploadAllAnyway,

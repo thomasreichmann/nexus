@@ -2,7 +2,6 @@
 
 import type React from 'react';
 import { memo, useState, useCallback, useRef } from 'react';
-import Link from 'next/link';
 import { useQuery } from '@tanstack/react-query';
 import { defaultRangeExtractor, useVirtualizer } from '@tanstack/react-virtual';
 import {
@@ -40,6 +39,7 @@ import {
     type PickedFileBatch,
 } from '@/lib/upload/fileSystemAccess';
 import { MAX_CONCURRENT_FILES, MAX_FILES_PER_DROP } from '@/lib/upload/limits';
+import { summarizeOutcome } from '@/lib/upload/outcome';
 import { summarizeWave } from '@/lib/upload/parts';
 import { preflightQuota } from '@/lib/upload/preflight';
 import {
@@ -56,6 +56,7 @@ import { useHasTargetBatch } from './files-library/BatchPicker';
 import { MiddleTruncateName } from './MiddleTruncateName';
 import { UploadActivity } from './UploadActivity';
 import { UploadBatchSummary } from './UploadBatchSummary';
+import { describeOutcome, UploadOutcomeHeader } from './UploadOutcomeHeader';
 import { UploadPreviewTile } from './UploadPreviewTile';
 import { UploadSimulationPanel } from './UploadSimulationPanel';
 import { useUpload, useWaveEstimate, type UploadFile } from './useUpload';
@@ -83,6 +84,7 @@ export function UploadZone() {
         startUpload,
         cancelFile,
         cancelUpload,
+        clearFinished,
         retryFile,
         resumeWithHandle,
         resumeAllWithHandles,
@@ -228,6 +230,16 @@ export function UploadZone() {
         checkingCount === 0 &&
         pausedCount === 0 &&
         attemptedCount > 0;
+    // A settled upload is summed up at the head of its card, and the list
+    // that got it there folds away behind a toggle (#607).
+    const outcome = showOutcome ? summarizeOutcome(files) : null;
+    const hasResumable = files.some((f) => f.status === 'resumable');
+    const [listChoice, setListChoice] = useState<boolean | null>(null);
+    // Each result starts folded again, whatever the last one was left at.
+    if (!showOutcome && listChoice !== null) setListChoice(null);
+    // An interrupted upload waiting in the list is not the result's to
+    // hide: its row is where it gets resumed or cancelled.
+    const isListShown = !outcome || (listChoice ?? hasResumable);
     // Paused counts: a wave parked by a connection drop can still be given
     // up on, and has no other way out.
     const canCancelWave = hasActiveWave || pausedCount > 0;
@@ -327,6 +339,11 @@ export function UploadZone() {
     // one row so the queue and its Upload button rise into view, and the
     // change itself says the pick landed (#607).
     const isCompact = files.length > 0;
+    // The pinned bar exists for what it holds: a storage warning, Cancel,
+    // Upload. A settled upload has none of them, and an empty bar would sit
+    // under its result as a stray rule.
+    const hasBar =
+        preflight !== 'ok' || canCancelWave || pendingFiles.length > 0;
 
     return (
         <div className="space-y-6">
@@ -468,22 +485,50 @@ export function UploadZone() {
             </Card>
 
             {files.length > 0 && (
-                <Card className="animate-in duration-300 fade-in-0 slide-in-from-top-2">
+                <Card
+                    className={cn(
+                        'animate-in duration-300 fade-in-0 slide-in-from-top-2',
+                        // The card pads its content twice over down the
+                        // sides that matter here: around a result that is a
+                        // few lines tall, that left twice the space above
+                        // and below as beside it.
+                        outcome && 'py-0'
+                    )}
+                >
                     <CardContent className="p-6">
-                        <div className="mb-4 flex items-center justify-between">
-                            <h3 className="font-semibold">
-                                Selected Files ({files.length})
-                            </h3>
-                            {!isUploading && (
-                                <Button
-                                    variant="ghost"
-                                    size="sm"
-                                    onClick={clearFiles}
-                                >
-                                    Clear all
-                                </Button>
-                            )}
-                        </div>
+                        {/* Persistent, so the outcome is announced when it
+                            arrives and not just painted. */}
+                        <p aria-live="polite" className="sr-only">
+                            {outcome && describeOutcome(outcome)}
+                        </p>
+                        {outcome ? (
+                            <UploadOutcomeHeader
+                                outcome={outcome}
+                                folderCount={
+                                    queueItems.filter(
+                                        (item) =>
+                                            item.kind === 'group' &&
+                                            item.group.key !== LOOSE_GROUP_KEY
+                                    ).length
+                                }
+                                onDismiss={clearFinished}
+                            />
+                        ) : (
+                            <div className="mb-4 flex items-center justify-between">
+                                <h3 className="font-semibold">
+                                    Selected Files ({files.length})
+                                </h3>
+                                {!isUploading && (
+                                    <Button
+                                        variant="ghost"
+                                        size="sm"
+                                        onClick={clearFiles}
+                                    >
+                                        Clear all
+                                    </Button>
+                                )}
+                            </div>
+                        )}
                         <UploadBatchSummary hasTargetBatch={hasTargetBatch} />
                         {hasActiveWave && (
                             <div className="mb-4 space-y-2 rounded-lg border border-border bg-muted/30 px-4 py-3">
@@ -598,117 +643,147 @@ export function UploadZone() {
                             onCancel={setCancelCandidateId}
                             onRetry={retryFile}
                         />
-                        {hasWave && (
-                            <h4 className="mb-2 text-sm font-medium text-muted-foreground">
-                                All files
-                            </h4>
+                        {outcome ? (
+                            <button
+                                type="button"
+                                aria-expanded={isListShown}
+                                onClick={() => setListChoice(!isListShown)}
+                                className={cn(
+                                    '-mx-1 flex cursor-pointer items-center gap-1 rounded-md px-1 py-0.5 text-sm font-medium text-muted-foreground transition-colors outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50',
+                                    isListShown && 'mb-2'
+                                )}
+                            >
+                                <ChevronRight
+                                    className={cn(
+                                        'size-4 transition-transform',
+                                        isListShown && 'rotate-90'
+                                    )}
+                                />
+                                {isListShown ? 'Hide files' : 'Show files'}
+                            </button>
+                        ) : (
+                            hasWave && (
+                                <h4 className="mb-2 text-sm font-medium text-muted-foreground">
+                                    All files
+                                </h4>
+                            )
                         )}
                         {/* Contained scroll: the page must not grow with the
                             selection. Rows are absolutely positioned by the
                             virtualizer and measured (heights vary by status),
                             with pb-3 standing in for the old space-y-3. */}
-                        <div
-                            ref={listScrollRef}
-                            data-testid="upload-queue"
-                            className="max-h-[min(24rem,55dvh)] overflow-y-auto overscroll-contain"
-                        >
+                        {isListShown && (
                             <div
-                                className="relative"
-                                style={{
-                                    height: rowVirtualizer.getTotalSize(),
-                                }}
+                                ref={listScrollRef}
+                                data-testid="upload-queue"
+                                className="max-h-[min(24rem,55dvh)] overflow-y-auto overscroll-contain"
                             >
-                                {rowVirtualizer
-                                    .getVirtualItems()
-                                    .map((virtualRow) => {
-                                        const item =
-                                            queueItems[virtualRow.index];
-                                        if (item.kind === 'group') {
-                                            const isPinned =
-                                                virtualRow.index ===
-                                                pinnedHeaderIndex;
+                                <div
+                                    className="relative"
+                                    style={{
+                                        height: rowVirtualizer.getTotalSize(),
+                                    }}
+                                >
+                                    {rowVirtualizer
+                                        .getVirtualItems()
+                                        .map((virtualRow) => {
+                                            const item =
+                                                queueItems[virtualRow.index];
+                                            if (item.kind === 'group') {
+                                                const isPinned =
+                                                    virtualRow.index ===
+                                                    pinnedHeaderIndex;
+                                                return (
+                                                    <div
+                                                        key={virtualRow.key}
+                                                        ref={
+                                                            rowVirtualizer.measureElement
+                                                        }
+                                                        data-index={
+                                                            virtualRow.index
+                                                        }
+                                                        data-testid="upload-queue-group"
+                                                        // Pinned, it leaves the
+                                                        // virtualizer's absolute
+                                                        // layout and sticks to
+                                                        // the top instead. The
+                                                        // card surface keeps the
+                                                        // rows passing beneath
+                                                        // from showing through.
+                                                        className={cn(
+                                                            'bg-card pb-3',
+                                                            isPinned
+                                                                ? 'sticky top-0 z-10'
+                                                                : 'absolute inset-x-0 top-0'
+                                                        )}
+                                                        style={
+                                                            isPinned
+                                                                ? undefined
+                                                                : {
+                                                                      transform: `translateY(${virtualRow.start}px)`,
+                                                                  }
+                                                        }
+                                                    >
+                                                        <UploadQueueGroupHeader
+                                                            group={item.group}
+                                                            isCollapsed={
+                                                                item.isCollapsed
+                                                            }
+                                                            hasProgress={
+                                                                hasWave
+                                                            }
+                                                            onToggle={
+                                                                setGroupCollapsed
+                                                            }
+                                                        />
+                                                    </div>
+                                                );
+                                            }
+                                            const file = item.file;
                                             return (
                                                 <div
-                                                    key={virtualRow.key}
+                                                    key={file.id}
                                                     ref={
                                                         rowVirtualizer.measureElement
                                                     }
                                                     data-index={
                                                         virtualRow.index
                                                     }
-                                                    data-testid="upload-queue-group"
-                                                    // Pinned, it leaves the
-                                                    // virtualizer's absolute
-                                                    // layout and sticks to
-                                                    // the top instead. The
-                                                    // card surface keeps the
-                                                    // rows passing beneath
-                                                    // from showing through.
-                                                    className={cn(
-                                                        'bg-card pb-3',
-                                                        isPinned
-                                                            ? 'sticky top-0 z-10'
-                                                            : 'absolute inset-x-0 top-0'
-                                                    )}
-                                                    style={
-                                                        isPinned
-                                                            ? undefined
-                                                            : {
-                                                                  transform: `translateY(${virtualRow.start}px)`,
-                                                              }
-                                                    }
+                                                    data-testid="upload-queue-row"
+                                                    className="absolute inset-x-0 top-0 pb-3"
+                                                    style={{
+                                                        transform: `translateY(${virtualRow.start}px)`,
+                                                    }}
                                                 >
-                                                    <UploadQueueGroupHeader
-                                                        group={item.group}
-                                                        isCollapsed={
-                                                            item.isCollapsed
+                                                    {/* Cancel is guarded, unlike
+                                                        Remove: that X aborts the
+                                                        S3 session and deletes the
+                                                        resume record, so the row
+                                                        opens the confirm dialog
+                                                        instead (#389). */}
+                                                    <UploadQueueRow
+                                                        file={file}
+                                                        isUploading={
+                                                            isUploading
                                                         }
-                                                        hasProgress={hasWave}
-                                                        onToggle={
-                                                            setGroupCollapsed
+                                                        onRemove={removeFile}
+                                                        onCancel={
+                                                            setCancelCandidateId
+                                                        }
+                                                        onRetry={retryFile}
+                                                        onResume={
+                                                            resumeWithHandle
+                                                        }
+                                                        onUploadAnyway={
+                                                            uploadAnyway
                                                         }
                                                     />
                                                 </div>
                                             );
-                                        }
-                                        const file = item.file;
-                                        return (
-                                            <div
-                                                key={file.id}
-                                                ref={
-                                                    rowVirtualizer.measureElement
-                                                }
-                                                data-index={virtualRow.index}
-                                                data-testid="upload-queue-row"
-                                                className="absolute inset-x-0 top-0 pb-3"
-                                                style={{
-                                                    transform: `translateY(${virtualRow.start}px)`,
-                                                }}
-                                            >
-                                                {/* Cancel is guarded, unlike
-                                                    Remove: that X aborts the
-                                                    S3 session and deletes the
-                                                    resume record, so the row
-                                                    opens the confirm dialog
-                                                    instead (#389). */}
-                                                <UploadQueueRow
-                                                    file={file}
-                                                    isUploading={isUploading}
-                                                    onRemove={removeFile}
-                                                    onCancel={
-                                                        setCancelCandidateId
-                                                    }
-                                                    onRetry={retryFile}
-                                                    onResume={resumeWithHandle}
-                                                    onUploadAnyway={
-                                                        uploadAnyway
-                                                    }
-                                                />
-                                            </div>
-                                        );
-                                    })}
+                                        })}
+                                </div>
                             </div>
-                        </div>
+                        )}
                         {/* Pinned to the bottom of the scroll area while the
                             card runs past it: the summary and list above are
                             taller than a laptop window, and Upload must not
@@ -719,91 +794,68 @@ export function UploadZone() {
                             (dashboard layout `main`), which sticky insets
                             are measured inside: at 0 the bar floats 24px up
                             and rows show beneath it. */}
-                        <div className="sticky -bottom-6 z-10 -mx-6 mt-6 -mb-6 flex flex-col gap-4 border-t border-border bg-card px-6 py-4 sm:flex-row sm:items-center sm:justify-between">
-                            {preflight !== 'ok' && (
-                                <div>
-                                    {preflight === 'blocked' && (
-                                        <p className="text-sm text-destructive">
-                                            Not enough storage — these files
-                                            need {formatBytes(pendingBytes)},
-                                            but only{' '}
-                                            {formatBytes(availableBytes ?? 0)}{' '}
-                                            is available.
-                                        </p>
-                                    )}
-                                    {preflight === 'over-limit' && (
-                                        <p className="text-sm text-amber-600">
-                                            This upload will put you over your
-                                            storage limit.
-                                        </p>
-                                    )}
-                                    {preflight === 'near-limit' && (
-                                        <p className="text-sm text-amber-600">
-                                            This upload will use most of your
-                                            remaining storage.
-                                        </p>
-                                    )}
-                                </div>
-                            )}
-                            <div className="flex flex-wrap items-center gap-3 sm:ml-auto">
-                                {/* Persistent live region so the wave's
-                                    outcome is announced, not just painted. */}
-                                <div aria-live="polite">
-                                    {showOutcome &&
-                                        (errorCount === 0 ? (
-                                            <p className="text-sm font-medium text-green-500">
-                                                All files uploaded successfully!
+                        {hasBar && (
+                            <div className="sticky -bottom-6 z-10 -mx-6 mt-6 -mb-6 flex flex-col gap-4 border-t border-border bg-card px-6 py-4 sm:flex-row sm:items-center sm:justify-between">
+                                {preflight !== 'ok' && (
+                                    <div>
+                                        {preflight === 'blocked' && (
+                                            <p className="text-sm text-destructive">
+                                                Not enough storage — these files
+                                                need {formatBytes(pendingBytes)}
+                                                , but only{' '}
+                                                {formatBytes(
+                                                    availableBytes ?? 0
+                                                )}{' '}
+                                                is available.
                                             </p>
-                                        ) : (
-                                            <p className="text-sm font-medium text-amber-600">
-                                                {completedCount} of{' '}
-                                                {attemptedCount} files uploaded
-                                                — {errorCount} failed
+                                        )}
+                                        {preflight === 'over-limit' && (
+                                            <p className="text-sm text-amber-600">
+                                                This upload will put you over
+                                                your storage limit.
                                             </p>
-                                        ))}
+                                        )}
+                                        {preflight === 'near-limit' && (
+                                            <p className="text-sm text-amber-600">
+                                                This upload will use most of
+                                                your remaining storage.
+                                            </p>
+                                        )}
+                                    </div>
+                                )}
+                                <div className="flex flex-wrap items-center gap-3 sm:ml-auto">
+                                    {/* The one way to stop a wave: its files go
+                                        by too fast to cancel one at a time
+                                        (#607). */}
+                                    {canCancelWave && (
+                                        <Button
+                                            variant="outline"
+                                            onClick={() =>
+                                                setIsConfirmingCancel(true)
+                                            }
+                                        >
+                                            Cancel upload
+                                        </Button>
+                                    )}
+                                    {pendingFiles.length > 0 ? (
+                                        <Button
+                                            onClick={startUpload}
+                                            // Only past the soft cap, where the
+                                            // server would reject the wave anyway;
+                                            // over-limit selections inside the 5%
+                                            // grace band still upload.
+                                            disabled={preflight === 'blocked'}
+                                        >
+                                            <Upload className="mr-2 h-4 w-4" />
+                                            Upload {pendingFiles.length}{' '}
+                                            {pendingFiles.length === 1
+                                                ? 'file'
+                                                : 'files'}
+                                        </Button>
+                                    ) : null}
                                 </div>
-                                {showOutcome && completedCount > 0 && (
-                                    <Button
-                                        variant="outline"
-                                        size="sm"
-                                        render={
-                                            <Link href="/dashboard/files" />
-                                        }
-                                    >
-                                        View files
-                                    </Button>
-                                )}
-                                {/* The one way to stop a wave: its files go
-                                    by too fast to cancel one at a time
-                                    (#607). */}
-                                {canCancelWave && (
-                                    <Button
-                                        variant="outline"
-                                        onClick={() =>
-                                            setIsConfirmingCancel(true)
-                                        }
-                                    >
-                                        Cancel upload
-                                    </Button>
-                                )}
-                                {pendingFiles.length > 0 ? (
-                                    <Button
-                                        onClick={startUpload}
-                                        // Only past the soft cap, where the
-                                        // server would reject the wave anyway;
-                                        // over-limit selections inside the 5%
-                                        // grace band still upload.
-                                        disabled={preflight === 'blocked'}
-                                    >
-                                        <Upload className="mr-2 h-4 w-4" />
-                                        Upload {pendingFiles.length}{' '}
-                                        {pendingFiles.length === 1
-                                            ? 'file'
-                                            : 'files'}
-                                    </Button>
-                                ) : null}
                             </div>
-                        </div>
+                        )}
                     </CardContent>
                 </Card>
             )}

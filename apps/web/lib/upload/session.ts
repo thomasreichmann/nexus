@@ -145,6 +145,7 @@ export function createUploadSession(deps: UploadSessionDeps): UploadSession {
             return queue.startUpload({
                 name,
                 targetBatchId: target?.batchId,
+                targetBatchName: target?.name,
                 isSplitBySubfolder,
             });
         },

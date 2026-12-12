@@ -276,6 +276,7 @@ interface UploadActions {
     startUpload: () => Promise<void>;
     cancelFile: (id: string) => void;
     cancelUpload: UploadQueue['cancelUpload'];
+    clearFinished: () => void;
     retryFile: (id: string) => void;
     resumeWithHandle: (id: string) => void;
     resumeAllWithHandles: () => void;
@@ -298,6 +299,7 @@ const uploadActions: UploadActions = {
     // operation behind two affordances.
     cancelFile: (id) => getQueue().dropRow(id),
     cancelUpload: (options) => getQueue().cancelUpload(options),
+    clearFinished: () => getQueue().clearFinished(),
     retryFile: (id) => void getQueue().retryFile(id),
     resumeWithHandle: (id) => void getQueue().resumeWithHandle(id),
     resumeAllWithHandles: () => void getQueue().resumeAllWithHandles(),
@@ -326,6 +328,8 @@ function toPublicUploadFile(row: UploadRow): UploadFile {
             isDuplicate: row.isDuplicate,
             previewFile: row.file,
             folderPath: row.folderPath,
+            batchId: row.batchId,
+            batchName: row.batchName,
         };
         publicRowCache.set(row, cached);
     }

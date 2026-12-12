@@ -19,6 +19,8 @@ export interface UploadChoices {
     name?: string;
     /** One of the user's batches to add the files to, not a new one. */
     targetBatchId?: string;
+    /** That batch's name, for the page to show where the files went. */
+    targetBatchName?: string;
     /** One batch per top-level subfolder of the one folder dropped. */
     isSplitBySubfolder?: boolean;
 }
@@ -33,6 +35,7 @@ export type BatchPlan =
     | {
           kind: 'existing';
           batchId: string;
+          name?: string;
           rows: UploadRow[];
           rootDepth: number;
       };
@@ -108,6 +111,7 @@ export function planBatches(
             {
                 kind: 'existing',
                 batchId: choices.targetBatchId,
+                name: choices.targetBatchName,
                 rows,
                 rootDepth,
             },

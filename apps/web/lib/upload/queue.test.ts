@@ -103,21 +103,66 @@ describe('adding files', () => {
 
     it("a gesture's vault check settles only its own rows", async () => {
         const harness = createQueueHarness();
-        await harness.upload(fakeFile('done.jpg', 10));
         const firstCheck = harness.backend.holdNext('findDuplicates');
         const slow = harness.queue.addFiles(picked(fakeFile('slow.jpg', 10)));
-        await vi.waitFor(() => expect(harness.rows()).toHaveLength(2));
+        await vi.waitFor(() => expect(harness.rows()).toHaveLength(1));
 
         await harness.queue.addFiles(picked(fakeFile('fast.jpg', 10)));
 
         expect(statusOf(harness)).toEqual({
-            'done.jpg': 'complete',
             'slow.jpg': 'checking',
             'fast.jpg': 'pending',
         });
         firstCheck.resolve();
         await slow;
         expect(harness.row('slow.jpg').status).toBe('pending');
+    });
+
+    // #607: the page has shown the last upload's result by then, and its
+    // rows would be counted into the selection being made.
+    it('files added once an upload has settled start a new selection: its uploaded rows leave, its failed ones stay to be retried', async () => {
+        const harness = createQueueHarness();
+        harness.backend.failNext('upload', new Error('network'));
+        await harness.upload(
+            fakeFile('failed.jpg', 10),
+            fakeFile('ok.jpg', 10)
+        );
+        expect(statusOf(harness)).toEqual({
+            'failed.jpg': 'error',
+            'ok.jpg': 'complete',
+        });
+
+        await harness.queue.addFiles(picked(fakeFile('next.jpg', 10)));
+
+        expect(statusOf(harness)).toEqual({
+            'failed.jpg': 'error',
+            'next.jpg': 'pending',
+        });
+    });
+
+    it('files added while an upload runs leave its uploaded rows where they are', async () => {
+        const harness = createQueueHarness();
+        harness.backend.holdPuts();
+        await harness.queue.addFiles(
+            picked(fakeFile('a.jpg', 10), fakeFile('b.jpg', 10))
+        );
+        const wave = harness.queue.startUpload();
+        await vi.waitFor(() =>
+            expect(harness.backend.inFlight()).toHaveLength(2)
+        );
+        harness.backend.completePuts((put) => put.fileName === 'a.jpg');
+        await vi.waitFor(() =>
+            expect(harness.row('a.jpg').status).toBe('complete')
+        );
+
+        await harness.queue.addFiles(picked(fakeFile('c.jpg', 10)));
+
+        expect(statusOf(harness)).toMatchObject({
+            'a.jpg': 'complete',
+            'c.jpg': 'pending',
+        });
+        harness.backend.releasePuts();
+        await wave;
     });
 
     it('marks rows whose name and size the vault already holds, and Upload skips them', async () => {
@@ -1399,6 +1444,40 @@ describe('removing rows', () => {
         expect(serverStatuses(harness)['f0.jpg']).toBe('confirmed');
     });
 
+    // #607: "Upload more" and "Dismiss" on a finished upload's result.
+    it('clearing a finished upload puts away what uploaded, failed and was skipped, releases the failed attempt, and keeps the rest', async () => {
+        const harness = createQueueHarness();
+        harness.backend.addToVault({ name: 'held.jpg', size: 10 });
+        harness.backend.failNext('confirmUpload', new Error('network'));
+        await harness.upload(
+            fakeFile('failed.jpg', 10),
+            fakeFile('ok.jpg', 10),
+            fakeFile('held.jpg', 10)
+        );
+        expect(statusOf(harness)).toEqual({
+            'failed.jpg': 'error',
+            'ok.jpg': 'complete',
+            'held.jpg': 'duplicate',
+        });
+        const gate = harness.backend.holdNext('findDuplicates');
+        const added = harness.queue.addFiles(picked(fakeFile('next.jpg', 10)));
+        await vi.waitFor(() =>
+            expect(harness.row('next.jpg').status).toBe('checking')
+        );
+
+        harness.queue.clearFinished();
+
+        expect(statusOf(harness)).toEqual({ 'next.jpg': 'checking' });
+        expect(harness.backend.filesNamed('failed.jpg').at(-1)?.status).toBe(
+            'abandoned'
+        );
+        expect(harness.backend.filesNamed('ok.jpg')).toMatchObject([
+            { status: 'confirmed' },
+        ]);
+        gate.resolve();
+        await added;
+    });
+
     it('cancelling a multipart upload in flight aborts the S3 session and forgets the resume record', async () => {
         const harness = createQueueHarness();
         harness.backend.holdPuts();
@@ -1524,6 +1603,12 @@ describe('the Upload click, with the user’s choices', () => {
             'IMG_0001.JPG': '104CANON',
             'IMG_0002.JPG': '104CANON',
         });
+        // The rows remember it, for the page to say what the upload made.
+        expect(harness.rows().map((row) => row.batchName)).toEqual([
+            'Silva wedding',
+            'Silva wedding',
+            'Silva wedding',
+        ]);
     });
 
     it('names the batch after the click when the name was cleared', async () => {
